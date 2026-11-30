@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+public/pdfjs/
+src-tauri/target/
+src-tauri/gen/
+
+# The preview page copies the grammars and the themes into its own public
+# directory on every build, so both are generated.
+scripts/preview/dist/
+scripts/preview/public/
+
+# Test output
+coverage/
+*.lcov
+
+# Local tooling
+.vite/
+.vitest/
+*.log
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Environment / local overrides
+.env
+.env.*
+!.env.example
+*.local
+
+# Test fixtures / local data
+.fixtures/
+*.db
+*.db-shm
+*.db-wal

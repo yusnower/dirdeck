@@ -1,0 +1,160 @@
+{
+  "$comment": "The marks of the editors, and where they come from. The file is read by scripts/icons/generate.mjs, which writes src/components/EditorIcon.tsx from the sources next to it.",
+  "icons": {
+    "vscode": {
+      "file": "vscode.svg",
+      "label": "VS Code",
+      "source": "https://github.com/gilbarbara/logos/blob/main/logos/visual-studio-code.svg",
+      "license": "CC0-1.0",
+      "owner": "Microsoft"
+    },
+    "cursor": {
+      "file": "cursor.svg",
+      "label": "Cursor",
+      "source": "https://github.com/gilbarbara/logos/blob/main/logos/cursor-icon.svg",
+      "license": "CC0-1.0",
+      "owner": "Anysphere",
+      "mono": true
+    },
+    "zed": {
+      "file": "zed.svg",
+      "label": "Zed",
+      "source": "https://github.com/zed-industries/zed/blob/main/assets/images/zed_logo.svg",
+      "license": "Apache-2.0",
+      "owner": "Zed Industries",
+      "mono": true
+    },
+    "sublime-text": {
+      "file": "sublime-text.svg",
+      "label": "Sublime Text",
+      "source": "https://github.com/simple-icons/simple-icons/blob/develop/icons/sublimetext.svg",
+      "license": "CC0-1.0",
+      "owner": "Sublime HQ",
+      "fill": "#ff9800"
+    },
+    "xcode": {
+      "file": "xcode.svg",
+      "label": "Xcode",
+      "source": "https://github.com/simple-icons/simple-icons/blob/develop/icons/xcode.svg",
+      "license": "CC0-1.0",
+      "owner": "Apple",
+      "mono": true
+    },
+    "android-studio": {
+      "file": "android-studio.svg",
+      "label": "Android Studio",
+      "source": "https://github.com/devicons/devicon/blob/master/icons/androidstudio/androidstudio-original.svg",
+      "license": "MIT",
+      "owner": "Google"
+    },
+    "jetbrains": {
+      "file": "jetbrains.svg",
+      "label": "JetBrains",
+      "source": "https://github.com/gilbarbara/logos/blob/main/logos/jetbrains.svg",
+      "license": "CC0-1.0",
+      "owner": "JetBrains"
+    },
+    "jb-intellij-idea": {
+      "file": "jb-intellij-idea.svg",
+      "label": "IntelliJ IDEA",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-webstorm": {
+      "file": "jb-webstorm.svg",
+      "label": "WebStorm",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-goland": {
+      "file": "jb-goland.svg",
+      "label": "GoLand",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-pycharm": {
+      "file": "jb-pycharm.svg",
+      "label": "PyCharm",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-phpstorm": {
+      "file": "jb-phpstorm.svg",
+      "label": "PhpStorm",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-rubymine": {
+      "file": "jb-rubymine.svg",
+      "label": "RubyMine",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-clion": {
+      "file": "jb-clion.svg",
+      "label": "CLion",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-rider": {
+      "file": "jb-rider.svg",
+      "label": "Rider",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-datagrip": {
+      "file": "jb-datagrip.svg",
+      "label": "DataGrip",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-rustrover": {
+      "file": "jb-rustrover.svg",
+      "label": "RustRover",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    },
+    "jb-air": {
+      "file": "jb-air.svg",
+      "label": "Air",
+      "source": "https://www.jetbrains.com/company/brand/",
+      "license": "JetBrains brand guidelines",
+      "owner": "JetBrains"
+    }
+  },
+  "$editors": "The id of an editor is the one the backend gives it; see src-tauri/src/editors.rs.",
+  "editors": {
+    "vscode": "vscode",
+    "cursor": "cursor",
+    "zed": "zed",
+    "sublime-text": "sublime-text",
+    "xcode": "xcode",
+    "android-studio": "android-studio",
+    "intellij-idea": "jb-intellij-idea",
+    "intellij-idea-community": "jb-intellij-idea",
+    "intellij-idea-ultimate": "jb-intellij-idea",
+    "webstorm": "jb-webstorm",
+    "goland": "jb-goland",
+    "pycharm": "jb-pycharm",
+    "phpstorm": "jb-phpstorm",
+    "rubymine": "jb-rubymine",
+    "clion": "jb-clion",
+    "rider": "jb-rider",
+    "datagrip": "jb-datagrip",
+    "rustrover": "jb-rustrover",
+    "air": "jb-air",
+    "fleet": "jetbrains",
+    "aqua": "jetbrains",
+    "writerside": "jetbrains"
+  }
+}

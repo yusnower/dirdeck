@@ -1,0 +1,9 @@
+dist/
+coverage/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+pnpm-lock.yaml
+docs/
+# The themes are generated; the converter writes them the way it wants them.
+src/themes/generated/

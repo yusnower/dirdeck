@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # The version is declared in three places (package.json, Cargo.toml,
+  # tauri.conf.json). This job fails the build when they drift apart.
+  version-consistency:
+    name: Version consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare declared versions
+        run: |
+          set -euo pipefail
+          pkg=$(node -p "require('./package.json').version")
+          cargo=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+          tauri=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "package.json=$pkg cargo=$cargo tauri=$tauri"
+          if [ "$pkg" != "$cargo" ] || [ "$pkg" != "$tauri" ]; then
+            echo "::error::Version mismatch — package.json=$pkg Cargo.toml=$cargo tauri.conf.json=$tauri"
+            exit 1
+          fi
+
+  frontend:
+    name: Frontend (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build frontend bundle
+        run: pnpm exec vite build
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Tauri links against the platform webview; Linux needs these headers.
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            libdbus-1-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            patchelf \
+            pkg-config \
+            build-essential
+
+      - name: Formatting
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      - name: Windows directory scope tests
+        if: runner.os == 'Windows'
+        working-directory: src-tauri
+        run: cargo test --locked --lib windows_tree_scope_tests
+
+      - name: Windows background Git tests
+        if: runner.os == 'Windows'
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib windows_git_process_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --lib git_status_cache::tests
+
+      - name: Windows drive scan and application launch tests
+        if: runner.os == 'Windows'
+        working-directory: src-tauri
+        run: |
+          cargo test --locked --lib windows_scan_root_tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --lib windows_open_with_tests
+
+      - name: Linux application launch tests
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo test --locked --lib linux_open_with_tests
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Tests
+        working-directory: src-tauri
+        run: cargo test --all-features

@@ -1,0 +1,43 @@
+name: 功能建议
+description: 为 DirDeck 提出新的功能建议
+title: "[feat] "
+labels: ["enhancement", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出与目录浏览、Git 仓库查看和工作树管理相关的功能建议。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景
+      description: 当前使用中遇到了什么不便或限制？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 功能建议
+      description: 希望 DirDeck 如何解决这个问题？
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 其他方案
+      description: 可以描述已尝试的替代方式或工具。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 功能范围
+      options:
+        - label: 此功能与目录浏览、Git 拓扑或仓库查看相关。
+        - label: 此功能无需改变现有数据模型或 IPC 接口。
+    validations:
+      required: false

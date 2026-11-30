@@ -1,0 +1,7 @@
+# Tauri 2.13 requires rustc >= 1.92.
+# A hard pin to an older release makes `cargo` fail during dependency
+# resolution, so track stable here and declare the real minimum in
+# `src-tauri/Cargo.toml` via `rust-version`.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

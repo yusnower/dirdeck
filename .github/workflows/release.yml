@@ -1,0 +1,144 @@
+name: Release test builds
+
+on:
+  push:
+    tags: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    if: ${{ !github.event.deleted }}
+    uses: ./.github/workflows/security.yml
+
+  build:
+    needs: security
+    name: Package (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-universal
+            runner: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            signing_identity: '-'
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - platform: Windows-x64
+            runner: windows-latest
+            args: --bundles nsis --no-sign
+            files: src-tauri/target/release/bundle/nsis/*-setup.exe
+          - platform: Linux-x64
+            runner: ubuntu-22.04
+            args: --bundles appimage,deb
+            files: |
+              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/deb/*.deb
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Install Linux build and packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential file libayatana-appindicator3-dev libdbus-1-dev libfuse2 \
+            librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            patchelf pkg-config xdg-utils
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build installers
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ matrix.signing_identity }}
+        run: pnpm app:build ${{ matrix.args }}
+
+      - name: Sign and verify the macOS disk image
+        if: runner.os == 'macOS'
+        working-directory: src-tauri/target/universal-apple-darwin/release/bundle/dmg
+        run: |
+          codesign --force --sign - ./*.dmg
+          codesign --verify --strict ./*.dmg
+          mount_point=$(mktemp -d)
+          hdiutil attach ./*.dmg -readonly -nobrowse -mountpoint "$mount_point"
+          trap 'hdiutil detach "$mount_point"' EXIT
+          app="$mount_point/DirDeck.app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          architectures=$(lipo -archs "$app/Contents/MacOS/dirdeck")
+          for arch in arm64 x86_64; do
+            if [[ " $architectures " != *" $arch "* ]]; then
+              echo "::error::DirDeck.app is missing the $arch architecture."
+              exit 1
+            fi
+            codesign -dv --arch "$arch" "$app" 2>&1 | grep -Fx 'Signature=adhoc'
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-${{ matrix.platform }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: packages
+
+      - name: Publish all installers as a prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s globstar failglob
+          assets=(packages/**/*.dmg packages/**/*-setup.exe packages/**/*.AppImage packages/**/*.deb)
+
+          if release=$(gh release view "$TAG" --json isDraft,isPrerelease,assets); then
+            if jq -e '.isDraft == false' <<< "$release" >/dev/null; then
+              # A rerun or a tag created from the Releases UI can already be public.
+              for asset in "${assets[@]}"; do
+                if ! jq -e --arg name "${asset##*/}" 'any(.assets[]; .name == $name)' <<< "$release" >/dev/null; then
+                  gh release upload "$TAG" "$asset"
+                fi
+              done
+              if jq -e '.isPrerelease == false' <<< "$release" >/dev/null; then
+                gh release edit "$TAG" --prerelease --latest=false
+              fi
+              exit 0
+            fi
+          else
+            gh release create "$TAG" --verify-tag --draft --prerelease \
+              --title "DirDeck $TAG" --generate-notes \
+              --notes 'The universal macOS DMG is ad-hoc signed and unnotarized. The Windows x64 installer is unsigned. Linux x64 builds are available as AppImage and .deb.'
+          fi
+
+          gh release upload "$TAG" "${assets[@]}" --clobber
+          gh release edit "$TAG" --draft=false --prerelease --latest=false

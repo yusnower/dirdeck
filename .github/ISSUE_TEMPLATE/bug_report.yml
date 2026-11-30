@@ -1,0 +1,86 @@
+name: 缺陷报告
+description: 报告 DirDeck 中不符合预期的行为
+title: "[bug] "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢提交问题。请先搜索已有 Issue，避免重复报告。
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行平台
+      description: 你在哪个平台使用 DirDeck？
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - 其他或不确定
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: DirDeck 版本
+      description: 在设置 → 诊断中查看。
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: os-version
+    attributes:
+      label: 操作系统版本
+      placeholder: "macOS 15.3"
+    validations:
+      required: false
+
+  - type: input
+    id: git-version
+    attributes:
+      label: Git 版本
+      description: "git --version"
+      placeholder: "2.54.0"
+    validations:
+      required: false
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 预期行为是什么？实际发生了什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: |
+        1.
+        2.
+        3.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充信息
+      description: 截图、相关路径、已修改的设置或终端输出。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 信息检查
+      options:
+        - label: 本次问题未造成文件或工作丢失。
+        - label: 已隐去私人路径、文件名和凭据等信息。
+    validations:
+      required: false
