@@ -75,7 +75,7 @@ git push origin v0.1.0-beta.1
 
 | 平台 | 测试版附件 |
 | --- | --- |
-| macOS 13+ | 通用 `.dmg`，支持 Apple 芯片和 Intel。应用和磁盘镜像均使用 ad-hoc 签名，未公证。 |
+| macOS 13+ | Apple 芯片（ARM64）版 `.dmg`。应用和磁盘镜像均使用 ad-hoc 签名，未公证。 |
 | Windows x64 | 未签名的 NSIS 安装程序 `*-setup.exe`。 |
 | Linux x64 | `.AppImage` 和 `.deb`。 |
 
