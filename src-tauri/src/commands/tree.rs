@@ -483,7 +483,7 @@ fn copy_entry(source: &Path, destination: &Path) -> AppResult<()> {
     if metadata.file_type().is_symlink() {
         let target = std::fs::read_link(source).map_err(AppError::from)?;
         #[cfg(unix)]
-        std::os::unix::fs::symlink(target, destination).map_err(AppError::from)?;
+        return std::os::unix::fs::symlink(target, destination).map_err(AppError::from);
         #[cfg(not(unix))]
         {
             let _ = target;
@@ -492,7 +492,6 @@ fn copy_entry(source: &Path, destination: &Path) -> AppResult<()> {
                 "Copying symlinks is not supported on this platform",
             ));
         }
-        return Ok(());
     }
     if metadata.is_dir() {
         std::fs::create_dir(destination).map_err(AppError::from)?;

@@ -1,6 +1,10 @@
 name: Repository security scans
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_call:
   workflow_dispatch:
 
@@ -12,6 +16,15 @@ defaults:
     shell: bash
 
 jobs:
+  dependency-review:
+    name: Dependency review
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private && !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
   scan:
     runs-on: ubuntu-latest
     steps:

@@ -177,12 +177,11 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     };
 
     #[cfg(target_os = "macos")]
-    let builder = TrayIconBuilder::new().icon_as_template(true);
+    let builder = TrayIconBuilder::new().icon_templated(icon);
     #[cfg(not(target_os = "macos"))]
-    let builder = TrayIconBuilder::new();
+    let builder = TrayIconBuilder::new().icon(icon);
 
     builder
-        .icon(icon)
         .tooltip("DirDeck")
         .menu(&menu)
         // A left click brings the window back; the menu stays on the right

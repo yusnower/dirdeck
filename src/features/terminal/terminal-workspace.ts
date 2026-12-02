@@ -32,7 +32,9 @@ export const EMPTY_TERMINAL_WORKSPACE: TerminalWorkspace = { tabs: [], activeId:
 export function newTerminalId(): string {
   const random = globalThis.crypto?.randomUUID?.();
   if (random) return random;
-  return `term-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `term-${hex}`;
 }
 
 export function terminalWorkspaceReducer(

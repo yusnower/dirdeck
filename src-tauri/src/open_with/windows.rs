@@ -290,7 +290,9 @@ pub(super) fn application_icon(path: &Path) -> Option<String> {
                 let white = std::slice::from_raw_parts(bits, len);
                 (black_drawn && white_drawn).then(|| {
                     let mut rgba = Vec::with_capacity(len);
-                    for (dark, light) in black.chunks_exact(4).zip(white.chunks_exact(4)) {
+                    let (black_pixels, _) = black.as_chunks::<4>();
+                    let (white_pixels, _) = white.as_chunks::<4>();
+                    for (dark, light) in black_pixels.iter().zip(white_pixels) {
                         let alpha = 255 - light[0].saturating_sub(dark[0]);
                         for channel in [dark[2], dark[1], dark[0]] {
                             rgba.push(

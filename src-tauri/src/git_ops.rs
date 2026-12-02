@@ -634,6 +634,11 @@ mod tests {
         let repo = temp.path().join("repo");
         fs::create_dir_all(&repo).unwrap();
         git(&repo, &["init", "-b", "main"]);
+        git(&repo, &["config", "--local", "user.name", "DirDeck Test"]);
+        git(
+            &repo,
+            &["config", "--local", "user.email", "dirdeck@example.invalid"],
+        );
         fs::write(repo.join("README.md"), "hello\n").unwrap();
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-m", "initial"]);
