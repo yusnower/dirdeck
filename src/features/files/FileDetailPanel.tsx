@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Badge, Group, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import type { DirEntry } from '@/lib/types';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { errorMessage, ipc } from '@/lib/ipc';
 import { fileExtension, formatBytes, formatTimestamp } from '@/lib/format';
 import { previewKindForPath, hasSourceView } from '@/lib/preview';
@@ -28,15 +28,15 @@ const PdfViewer = lazy(() =>
 );
 
 const messages = {
-  fileBadge: { en: 'File', 'zh-CN': '文件' },
-  symlinkBadge: { en: 'symlink', 'zh-CN': '符号链接' },
-  sizeLabel: { en: 'Size', 'zh-CN': '大小' },
-  modifiedLabel: { en: 'Modified', 'zh-CN': '修改时间' },
-  extensionLabel: { en: 'Extension', 'zh-CN': '扩展名' },
-  typeLabel: { en: 'Type', 'zh-CN': '类型' },
-  readOnlyValue: { en: 'Read-only', 'zh-CN': '只读' },
-  loadingPreview: { en: 'Loading the file preview', 'zh-CN': '正在加载文件预览' },
-} satisfies Record<string, LocalizedMessage>;
+  fileBadge: 'fileDetailPanel.fileBadge',
+  symlinkBadge: 'fileDetailPanel.symlinkBadge',
+  sizeLabel: 'fileDetailPanel.sizeLabel',
+  modifiedLabel: 'fileDetailPanel.modifiedLabel',
+  extensionLabel: 'fileDetailPanel.extensionLabel',
+  typeLabel: 'fileDetailPanel.typeLabel',
+  readOnlyValue: 'fileDetailPanel.readOnlyValue',
+  loadingPreview: 'fileDetailPanel.loadingPreview',
+} satisfies Record<string, MessageId>;
 
 function Meta({ label, value }: { label: string; value: string }) {
   return (
@@ -48,7 +48,7 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 export function FileDetailPanel({ node }: { node: DirEntry }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const kind = useMemo(() => previewKindForPath(node.path), [node.path]);
   // A new file starts in its rendered view; the source toggle is a per-file
   // choice rather than a global preference. Keeping the path with the state
@@ -188,7 +188,10 @@ export function FileDetailPanel({ node }: { node: DirEntry }) {
             label={t(messages.sizeLabel)}
             value={node.isSymlink ? t(messages.symlinkBadge) : formatBytes(node.sizeBytes)}
           />
-          <Meta label={t(messages.modifiedLabel)} value={formatTimestamp(node.mtimeMs / 1000)} />
+          <Meta
+            label={t(messages.modifiedLabel)}
+            value={formatTimestamp(node.mtimeMs / 1000, locale)}
+          />
           <Meta label={t(messages.extensionLabel)} value={extension ? `.${extension}` : '—'} />
           <Meta label={t(messages.typeLabel)} value={t(messages.readOnlyValue)} />
         </div>

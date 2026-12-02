@@ -64,91 +64,69 @@ const StashTab = lazy(() =>
 const GIT_KINDS = new Set(['repository', 'worktree', 'submodule', 'bare']);
 
 const messages = {
-  folderSection: { en: 'Folder', 'zh-CN': '文件夹' },
-  repositoriesBelow: { en: 'Repositories below', 'zh-CN': '下级仓库' },
-  linkedWorktreesBelow: { en: 'Linked worktrees below', 'zh-CN': '下级链接工作树' },
-  symlink: { en: 'Symlink', 'zh-CN': '符号链接' },
-  yes: { en: 'Yes', 'zh-CN': '是' },
-  no: { en: 'No', 'zh-CN': '否' },
-  modified: { en: 'Modified', 'zh-CN': '修改时间' },
-  brokenGitLink: { en: 'Broken Git link', 'zh-CN': 'Git 链接已损坏' },
-  brokenGitLinkFallback: {
-    en: 'The .git entry points to a missing or invalid Git directory. Use git worktree repair or recreate the link.',
-    'zh-CN':
-      '.git 入口指向缺失或无效的 Git 目录。请运行 git worktree repair 修复，或重新创建该链接。',
-  },
-  currentTabActions: { en: 'Current tab actions', 'zh-CN': '当前页签操作' },
-  openWithDefaultApp: { en: 'Open with default application', 'zh-CN': '使用默认应用打开' },
-  openFile: { en: 'Open file', 'zh-CN': '打开文件' },
-  reveal: { en: 'Reveal', 'zh-CN': '在文件管理器中显示' },
-  copyPath: { en: 'Copy path', 'zh-CN': '复制路径' },
-  openParentInTerminal: {
-    en: 'Open the parent folder in the terminal',
-    'zh-CN': '在终端中打开父文件夹',
-  },
-  openInTerminal: { en: 'Open in Terminal', 'zh-CN': '在终端中打开' },
-  openInTerminalAction: { en: 'Open in terminal', 'zh-CN': '在终端中打开' },
-  refreshDetails: { en: 'Refresh details', 'zh-CN': '刷新详情' },
-  pathNoLongerExists: { en: 'Path no longer exists', 'zh-CN': '路径已不存在' },
-  pathRemovedNotification: {
-    en: '{path} was removed or moved. The stale tree entry is being cleared; Git metadata will be pruned separately if needed.',
-    'zh-CN': '{path} 已被移除或移动。正在清除过期的树条目；如有需要，Git 元数据将另行清理。',
-  },
-  selectDirectory: { en: 'Select a directory', 'zh-CN': '选择一个目录' },
-  selectDirectoryDescription: {
-    en: 'Pick a folder, repository or linked worktree in the tree to see branch, dirty state, worktree family and recent commits.',
-    'zh-CN': '在树中选择一个文件夹、仓库或链接工作树，即可查看分支、脏状态、工作树族和最近提交。',
-  },
-  pathRemovedDescription: {
-    en: '{path} was removed or moved. The tree entry is being cleared.',
-    'zh-CN': '{path} 已被移除或移动。正在清除树条目。',
-  },
-  notARepository: { en: 'Not a Git repository', 'zh-CN': '不是 Git 仓库' },
-  notARepositoryDescription: {
-    en: 'The scan did not find a Git repository at {path}, so there is nothing to show here.',
-    'zh-CN': '扫描未在 {path} 找到 Git 仓库，因此这里没有任何内容可显示。',
-  },
-  couldNotLoadRepository: { en: 'Could not load repository', 'zh-CN': '无法加载仓库' },
-  retry: { en: 'Retry', 'zh-CN': '重试' },
-  linkedBadge: { en: 'linked', 'zh-CN': '已链接' },
-  tabOverview: { en: 'Overview', 'zh-CN': '概览' },
-  tabChanges: { en: 'Changes', 'zh-CN': '更改' },
-  tabLog: { en: 'Log', 'zh-CN': '日志' },
-  tabBranches: { en: 'Branches', 'zh-CN': '分支' },
-  tabStash: { en: 'Stash', 'zh-CN': '贮藏' },
-  repositoryState: { en: 'Repository state', 'zh-CN': '仓库状态' },
-  branchStat: { en: 'Branch', 'zh-CN': '分支' },
-  stateStat: { en: 'State', 'zh-CN': '状态' },
-  bareNoWorkingTree: { en: 'bare · no working tree', 'zh-CN': '裸仓库 · 无工作树' },
-  dirtyBadge: { en: 'dirty', 'zh-CN': '有更改' },
-  cleanBadge: { en: 'clean', 'zh-CN': '干净' },
-  stagedCount: { en: 'staged {count}', 'zh-CN': '已暂存 {count}' },
-  modifiedCount: { en: 'modified {count}', 'zh-CN': '已修改 {count}' },
-  untrackedCount: { en: 'untracked {count}', 'zh-CN': '未跟踪 {count}' },
-  conflictsCount: { en: 'conflicts {count}', 'zh-CN': '冲突 {count}' },
-  upstreamStat: { en: 'Upstream', 'zh-CN': '上游' },
-  worktreesStat: { en: 'Worktrees', 'zh-CN': '工作树' },
-  worktreesBare: { en: 'bare repo · {count} linked', 'zh-CN': '裸仓库 · {count} 个已链接' },
-  worktreesMain: { en: 'main + {count} linked', 'zh-CN': '主工作树 + {count} 个已链接' },
-  remoteOrigin: { en: 'Remote (origin)', 'zh-CN': '远程（origin）' },
-  copyRemoteUrl: { en: 'Copy remote URL', 'zh-CN': '复制远程地址' },
-  recentCommits: { en: 'Recent commits', 'zh-CN': '最近提交' },
-  noCommitsYet: { en: 'No commits yet.', 'zh-CN': '尚无提交。' },
-  gitMetadata: { en: 'Git metadata', 'zh-CN': 'Git 元数据' },
-  commonDir: { en: 'Common dir', 'zh-CN': '公共目录' },
-  gitDir: { en: 'Git dir', 'zh-CN': 'Git 目录' },
-  copyCommonDir: { en: 'Copy common dir', 'zh-CN': '复制公共目录' },
-  copyGitDir: { en: 'Copy git dir', 'zh-CN': '复制 Git 目录' },
-  gitStatusUnavailable: { en: 'Git status unavailable', 'zh-CN': 'Git 状态不可用' },
-  selectAnotherWorktree: {
-    en: 'Select another worktree to inspect it.',
-    'zh-CN': '选择另一个工作树以查看详情。',
-  },
-  loadingChanges: { en: 'Loading changes', 'zh-CN': '正在加载更改' },
-  loadingLog: { en: 'Loading log', 'zh-CN': '正在加载日志' },
-  loadingBranches: { en: 'Loading branches', 'zh-CN': '正在加载分支' },
-  loadingStash: { en: 'Loading stash', 'zh-CN': '正在加载贮藏' },
-};
+  folderSection: 'detailPanel.folderSection',
+  repositoriesBelow: 'detailPanel.repositoriesBelow',
+  linkedWorktreesBelow: 'detailPanel.linkedWorktreesBelow',
+  symlink: 'detailPanel.symlink',
+  yes: 'detailPanel.yes',
+  no: 'detailPanel.no',
+  modified: 'detailPanel.modified',
+  brokenGitLink: 'detailPanel.brokenGitLink',
+  brokenGitLinkFallback: 'detailPanel.brokenGitLinkFallback',
+  currentTabActions: 'detailPanel.currentTabActions',
+  openWithDefaultApp: 'detailPanel.openWithDefaultApp',
+  openFile: 'detailPanel.openFile',
+  reveal: 'detailPanel.reveal',
+  copyPath: 'detailPanel.copyPath',
+  openParentInTerminal: 'detailPanel.openParentInTerminal',
+  openInTerminal: 'detailPanel.openInTerminal',
+  openInTerminalAction: 'detailPanel.openInTerminalAction',
+  refreshDetails: 'detailPanel.refreshDetails',
+  pathNoLongerExists: 'detailPanel.pathNoLongerExists',
+  pathRemovedNotification: 'detailPanel.pathRemovedNotification',
+  selectDirectory: 'detailPanel.selectDirectory',
+  selectDirectoryDescription: 'detailPanel.selectDirectoryDescription',
+  pathRemovedDescription: 'detailPanel.pathRemovedDescription',
+  notARepository: 'detailPanel.notARepository',
+  notARepositoryDescription: 'detailPanel.notARepositoryDescription',
+  couldNotLoadRepository: 'detailPanel.couldNotLoadRepository',
+  retry: 'detailPanel.retry',
+  linkedBadge: 'detailPanel.linkedBadge',
+  tabOverview: 'detailPanel.tabOverview',
+  tabChanges: 'detailPanel.tabChanges',
+  tabLog: 'detailPanel.tabLog',
+  tabBranches: 'detailPanel.tabBranches',
+  tabStash: 'detailPanel.tabStash',
+  repositoryState: 'detailPanel.repositoryState',
+  branchStat: 'detailPanel.branchStat',
+  stateStat: 'detailPanel.stateStat',
+  bareNoWorkingTree: 'detailPanel.bareNoWorkingTree',
+  dirtyBadge: 'detailPanel.dirtyBadge',
+  cleanBadge: 'detailPanel.cleanBadge',
+  stagedCount: 'detailPanel.stagedCount',
+  modifiedCount: 'detailPanel.modifiedCount',
+  untrackedCount: 'detailPanel.untrackedCount',
+  conflictsCount: 'detailPanel.conflictsCount',
+  upstreamStat: 'detailPanel.upstreamStat',
+  worktreesStat: 'detailPanel.worktreesStat',
+  worktreesBare: 'detailPanel.worktreesBare',
+  worktreesMain: 'detailPanel.worktreesMain',
+  remoteOrigin: 'detailPanel.remoteOrigin',
+  copyRemoteUrl: 'detailPanel.copyRemoteUrl',
+  recentCommits: 'detailPanel.recentCommits',
+  noCommitsYet: 'detailPanel.noCommitsYet',
+  gitMetadata: 'detailPanel.gitMetadata',
+  commonDir: 'detailPanel.commonDir',
+  gitDir: 'detailPanel.gitDir',
+  copyCommonDir: 'detailPanel.copyCommonDir',
+  copyGitDir: 'detailPanel.copyGitDir',
+  gitStatusUnavailable: 'detailPanel.gitStatusUnavailable',
+  selectAnotherWorktree: 'detailPanel.selectAnotherWorktree',
+  loadingChanges: 'detailPanel.loadingChanges',
+  loadingLog: 'detailPanel.loadingLog',
+  loadingBranches: 'detailPanel.loadingBranches',
+  loadingStash: 'detailPanel.loadingStash',
+} as const;
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -160,7 +138,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function NodeInfo({ node }: { node: DirEntry }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   return (
     <div className="dd-section">
       <div className="dd-section-head">
@@ -175,7 +153,7 @@ function NodeInfo({ node }: { node: DirEntry }) {
           <Stat label={t(messages.symlink)}>
             {node.isSymlink ? t(messages.yes) : t(messages.no)}
           </Stat>
-          <Stat label={t(messages.modified)}>{formatTimestamp(node.mtimeMs / 1000)}</Stat>
+          <Stat label={t(messages.modified)}>{formatTimestamp(node.mtimeMs / 1000, locale)}</Stat>
         </SimpleGrid>
       </Box>
       {node.kind === 'broken' && (
@@ -298,7 +276,7 @@ function DetailContent({ path }: { path: string | null }) {
   const [tab, setTab] = useState<GitTab>('overview');
   const queryClient = useQueryClient();
   const handledMissing = useRef<string | null>(null);
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   const isGit = node ? GIT_KINDS.has(node.kind) : true;
   const query = useQuery({
@@ -369,7 +347,7 @@ function DetailContent({ path }: { path: string | null }) {
                 radius="sm"
                 styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
               >
-                {kindLabel(node.kind)}
+                {kindLabel(node.kind, locale)}
               </Badge>
             </div>
           </Group>
@@ -490,7 +468,7 @@ function DetailContent({ path }: { path: string | null }) {
                   radius="sm"
                   styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
                 >
-                  {kindLabel(detail.kind)}
+                  {kindLabel(detail.kind, locale)}
                 </Badge>
                 {detail.kind === 'worktree' && (
                   <Badge
@@ -731,10 +709,10 @@ function DetailContent({ path }: { path: string | null }) {
                           {commit.subject}
                         </Text>
                         <Text size="10px" c="dimmed" truncate>
-                          {commit.author} · {formatRelative(commit.timestamp)}
+                          {commit.author} · {formatRelative(commit.timestamp, locale)}
                         </Text>
                       </div>
-                      <Tooltip label={formatTimestamp(commit.timestamp)}>
+                      <Tooltip label={formatTimestamp(commit.timestamp, locale)}>
                         <IconExternalLink size={11} color="var(--mantine-color-dimmed)" />
                       </Tooltip>
                     </div>

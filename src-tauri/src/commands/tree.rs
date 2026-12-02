@@ -226,7 +226,7 @@ pub fn trash_path(state: State<'_, AppState>, path: String) -> AppResult<()> {
                     if preflight.blockers.is_empty() {
                         "cannot be removed safely".into()
                     } else {
-                        preflight.blockers.join(" · ")
+                        preflight.blockers_message()
                     }
                 )),
                 Err(err) => blockers.push(format!("{}: {}", display_path(worktree), err.message)),

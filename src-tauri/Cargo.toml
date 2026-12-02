@@ -1,6 +1,6 @@
 [package]
 name = "dirdeck"
-version = "0.0.1"
+version = "0.0.2"
 description = "DirDeck — directory, Git topology, worktree and Git viewer workbench"
 authors = ["DirDeck contributors"]
 license = "MIT"

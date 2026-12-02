@@ -6,15 +6,15 @@ import { notifications } from '@mantine/notifications';
 import type { DirEntry } from '@/lib/types';
 import { errorMessage, ipc } from '@/lib/ipc';
 import { dirname } from '@/lib/paths';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { useAppStore } from '@/stores/app-store';
 
 export type PathAction = 'create' | 'rename' | 'duplicate';
 
-const TITLES: Record<PathAction, LocalizedMessage> = {
-  create: { en: 'New folder', 'zh-CN': '新建文件夹' },
-  rename: { en: 'Rename', 'zh-CN': '重命名' },
-  duplicate: { en: 'Duplicate / Copy', 'zh-CN': '创建副本' },
+const TITLES: Record<PathAction, MessageId> = {
+  create: 'pathActionDialog.createTitle',
+  rename: 'pathActionDialog.rename',
+  duplicate: 'pathActionDialog.duplicate',
 };
 
 const ICONS = {
@@ -24,27 +24,20 @@ const ICONS = {
 };
 
 const messages = {
-  folderCreated: { en: 'Folder created', 'zh-CN': '文件夹已创建' },
-  renamed: { en: 'Renamed', 'zh-CN': '已重命名' },
-  copied: { en: 'Copied', 'zh-CN': '已复制' },
-  nameRequired: { en: 'A name is required', 'zh-CN': '名称不能为空' },
-  gitWarning: {
-    en: 'This is a Git working tree. Renaming or copying its directory can break `.git` links; prefer Git worktree commands where possible.',
-    'zh-CN':
-      '这是一个 Git 工作树。重命名或复制其目录可能破坏 `.git` 链接；请尽可能使用 Git worktree 命令。',
-  },
-  folderName: { en: 'Folder name', 'zh-CN': '文件夹名称' },
-  newName: { en: 'New name', 'zh-CN': '新名称' },
-  copyName: { en: 'Copy name', 'zh-CN': '副本名称' },
-  copyPlaceholder: {
-    en: 'Leave blank to use “name copy”',
-    'zh-CN': '留空则命名为“名称 copy”',
-  },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  create: { en: 'Create', 'zh-CN': '创建' },
-  rename: { en: 'Rename', 'zh-CN': '重命名' },
-  copy: { en: 'Copy', 'zh-CN': '复制' },
-};
+  folderCreated: 'pathActionDialog.folderCreated',
+  renamed: 'pathActionDialog.renamed',
+  copied: 'pathActionDialog.copied',
+  nameRequired: 'pathActionDialog.nameRequired',
+  gitWarning: 'pathActionDialog.gitWarning',
+  folderName: 'pathActionDialog.folderName',
+  newName: 'pathActionDialog.newName',
+  copyName: 'pathActionDialog.copyName',
+  copyPlaceholder: 'pathActionDialog.copyPlaceholder',
+  cancel: 'pathActionDialog.cancel',
+  create: 'pathActionDialog.createButton',
+  rename: 'pathActionDialog.rename',
+  copy: 'pathActionDialog.copy',
+} as const;
 
 export function PathActionDialog({
   mode,
@@ -128,6 +121,7 @@ export function PathActionDialog({
 
   return (
     <Modal
+      closeButtonProps={{ 'aria-label': t('common.close') }}
       opened
       onClose={busy ? () => undefined : onClose}
       centered

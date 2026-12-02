@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { t, type MessageId } from './i18n';
 import type {
   ChangesSummary,
   CommitDetail,
@@ -29,6 +30,7 @@ import type {
 } from './types';
 
 export const ipc = {
+  setTrayLabels: (show: string, quit: string) => invoke<void>('set_tray_labels', { show, quit }),
   listRoots: () => invoke<Root[]>('list_roots'),
   addRoot: (path: string) => invoke<Root>('add_root', { path }),
   removeRoot: (id: string) => invoke<void>('remove_root', { id }),
@@ -127,13 +129,12 @@ export interface NormalizedError {
  * Human-readable explanation for the backend error codes that need more
  * context than the raw message carries.
  */
-const CODE_HINTS: Record<string, string> = {
-  git_timeout: 'Git did not finish in time. Check your network or credentials.',
-  git_output_too_large:
-    'Git produced more output than DirDeck can display. Try narrowing the selection.',
-  git_not_found: 'Git was not found on this system. Set its path in Settings.',
-  path_not_found: 'That path no longer exists.',
-  not_a_repository: 'That directory is not a Git repository.',
+const CODE_HINTS: Partial<Record<string, MessageId>> = {
+  git_timeout: 'ipc.gitTimeout',
+  git_output_too_large: 'ipc.gitOutputTooLarge',
+  git_not_found: 'ipc.gitNotFound',
+  path_not_found: 'ipc.pathNotFound',
+  not_a_repository: 'ipc.notARepository',
 };
 
 export function normalizeError(error: unknown): NormalizedError {
@@ -161,5 +162,5 @@ export function errorMessage(error: unknown): string {
     ? `${normalized.message}\n${normalized.detail}`
     : normalized.message;
   const hint = CODE_HINTS[normalized.code];
-  return hint ? `${body}\n${hint}` : body;
+  return hint && Object.hasOwn(CODE_HINTS, normalized.code) ? `${body}\n${t(hint)}` : body;
 }

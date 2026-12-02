@@ -537,7 +537,7 @@ pub fn execute(git_bin: &str, operation: &GitOperation) -> AppResult<OperationRe
                 return Ok(OperationResult {
                     ok: false,
                     kind: "remove_worktree".into(),
-                    message: preflight.blockers.join(" · "),
+                    message: preflight.blockers_message(),
                     stdout: String::new(),
                     stderr: String::new(),
                     target: Some(path.clone()),
@@ -866,6 +866,11 @@ mod tests {
         let preflight = git_view::preflight_worktree("git", &worktree).unwrap();
         assert!(preflight.locked);
         assert!(preflight.safe_to_remove, "{:?}", preflight.blockers);
+        let serialized = serde_json::to_value(&preflight).unwrap();
+        assert!(serialized["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!({"kind": "locked"})));
 
         let removed = run(
             &worktree,

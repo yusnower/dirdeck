@@ -34,7 +34,7 @@ export function GitDiff({
   file?: string | null;
   emptyLabel?: string;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [mode, setMode] = useState<'unified' | 'side'>('unified');
   const scrollRef = useRef<HTMLDivElement>(null);
   const codeTheme = useCodeTheme();
@@ -220,8 +220,8 @@ export function GitDiff({
           {clipped && (
             <div className="dd-diff-clipped">
               {t(messages.clippedLines, {
-                shown: MAX_VISIBLE_LINES.toLocaleString(),
-                total: lineCount.toLocaleString(),
+                shown: MAX_VISIBLE_LINES.toLocaleString(locale),
+                total: lineCount.toLocaleString(locale),
               })}
             </div>
           )}

@@ -29,57 +29,53 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { useI18n } from '@/lib/i18n';
+import { Trans, useI18n } from '@/lib/i18n';
 import type { GitOperation, GitRef } from '@/lib/types';
 import { formatRelative } from '@/lib/format';
 import { useGitOperation } from './useGitOperation';
 
 const messages = {
-  badgeCurrent: { en: 'current', 'zh-CN': '当前' },
-  tooltipCheckout: { en: 'Checkout', 'zh-CN': '检出' },
-  tooltipCheckoutLocal: { en: 'Checkout as local branch', 'zh-CN': '检出为本地分支' },
-  ariaCheckout: { en: 'Checkout {name}', 'zh-CN': '检出 {name}' },
-  tooltipDeleteBranch: { en: 'Delete branch', 'zh-CN': '删除分支' },
-  tooltipDeleteTag: { en: 'Delete tag', 'zh-CN': '删除标签' },
-  ariaDelete: { en: 'Delete {name}', 'zh-CN': '删除 {name}' },
-  placeholderFilter: { en: 'Filter branches and tags', 'zh-CN': '筛选分支和标签' },
-  tooltipFetchAll: { en: 'Fetch all remotes', 'zh-CN': '获取所有远程仓库' },
-  ariaFetchAll: { en: 'Fetch all remotes', 'zh-CN': '获取所有远程仓库' },
-  tooltipRefresh: { en: 'Refresh', 'zh-CN': '刷新' },
-  ariaRefreshRefs: { en: 'Refresh refs', 'zh-CN': '刷新引用' },
-  tooltipNewBranch: { en: 'New branch', 'zh-CN': '新建分支' },
-  ariaNewBranch: { en: 'New branch', 'zh-CN': '新建分支' },
-  tooltipNewTag: { en: 'New tag', 'zh-CN': '新建标签' },
-  ariaNewTag: { en: 'New tag', 'zh-CN': '新建标签' },
-  errorLoadRefs: { en: 'Could not load refs', 'zh-CN': '无法加载引用' },
-  sectionLocal: { en: 'Local branches', 'zh-CN': '本地分支' },
-  sectionRemote: { en: 'Remote branches', 'zh-CN': '远程分支' },
-  sectionTags: { en: 'Tags', 'zh-CN': '标签' },
-  emptyNoMatches: { en: 'No matching branches or tags', 'zh-CN': '没有匹配的分支或标签' },
-  modalNewBranch: { en: 'New branch', 'zh-CN': '新建分支' },
-  labelBranchName: { en: 'Branch name', 'zh-CN': '分支名称' },
-  labelStartPoint: { en: 'Start point', 'zh-CN': '起点' },
-  descStartPoint: { en: 'Leave empty to start from HEAD.', 'zh-CN': '留空则从 HEAD 开始。' },
-  switchCheckoutAfter: { en: 'Checkout after creating', 'zh-CN': '创建后检出' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  buttonCreateBranch: { en: 'Create branch', 'zh-CN': '创建分支' },
-  modalNewTag: { en: 'New tag', 'zh-CN': '新建标签' },
-  labelTagName: { en: 'Tag name', 'zh-CN': '标签名称' },
-  labelTarget: { en: 'Target', 'zh-CN': '目标' },
-  descTarget: { en: 'Leave empty for HEAD.', 'zh-CN': '留空则使用 HEAD。' },
-  labelTagMessage: { en: 'Message (optional)', 'zh-CN': '信息（可选）' },
-  descTagMessage: {
-    en: 'A message creates an annotated tag.',
-    'zh-CN': '填写信息将创建附注标签。',
-  },
-  buttonCreateTag: { en: 'Create tag', 'zh-CN': '创建标签' },
-  titleDeleteTag: { en: 'Delete tag', 'zh-CN': '删除标签' },
-  titleDeleteBranch: { en: 'Delete branch', 'zh-CN': '删除分支' },
-  deleteLead: { en: 'Delete', 'zh-CN': '删除' },
-  deleteTrail: { en: '?', 'zh-CN': '？' },
-  forceDelete: { en: 'Force delete even if unmerged', 'zh-CN': '即使未合并也强制删除' },
-  buttonDelete: { en: 'Delete', 'zh-CN': '删除' },
-};
+  badgeCurrent: 'branchesTab.badgeCurrent',
+  tooltipCheckout: 'branchesTab.tooltipCheckout',
+  tooltipCheckoutLocal: 'branchesTab.tooltipCheckoutLocal',
+  ariaCheckout: 'branchesTab.ariaCheckout',
+  tooltipDeleteBranch: 'branchesTab.tooltipDeleteBranch',
+  tooltipDeleteTag: 'branchesTab.tooltipDeleteTag',
+  ariaDelete: 'branchesTab.ariaDelete',
+  placeholderFilter: 'branchesTab.placeholderFilter',
+  tooltipFetchAll: 'branchesTab.tooltipFetchAll',
+  ariaFetchAll: 'branchesTab.ariaFetchAll',
+  tooltipRefresh: 'branchesTab.tooltipRefresh',
+  ariaRefreshRefs: 'branchesTab.ariaRefreshRefs',
+  tooltipNewBranch: 'branchesTab.tooltipNewBranch',
+  ariaNewBranch: 'branchesTab.ariaNewBranch',
+  tooltipNewTag: 'branchesTab.tooltipNewTag',
+  ariaNewTag: 'branchesTab.ariaNewTag',
+  errorLoadRefs: 'branchesTab.errorLoadRefs',
+  sectionLocal: 'branchesTab.sectionLocal',
+  sectionRemote: 'branchesTab.sectionRemote',
+  sectionTags: 'branchesTab.sectionTags',
+  emptyNoMatches: 'branchesTab.emptyNoMatches',
+  modalNewBranch: 'branchesTab.modalNewBranch',
+  labelBranchName: 'branchesTab.labelBranchName',
+  labelStartPoint: 'branchesTab.labelStartPoint',
+  descStartPoint: 'branchesTab.descStartPoint',
+  switchCheckoutAfter: 'branchesTab.switchCheckoutAfter',
+  cancel: 'branchesTab.cancel',
+  buttonCreateBranch: 'branchesTab.buttonCreateBranch',
+  modalNewTag: 'branchesTab.modalNewTag',
+  labelTagName: 'branchesTab.labelTagName',
+  labelTarget: 'branchesTab.labelTarget',
+  descTarget: 'branchesTab.descTarget',
+  labelTagMessage: 'branchesTab.labelTagMessage',
+  descTagMessage: 'branchesTab.descTagMessage',
+  buttonCreateTag: 'branchesTab.buttonCreateTag',
+  titleDeleteTag: 'branchesTab.titleDeleteTag',
+  titleDeleteBranch: 'branchesTab.titleDeleteBranch',
+  deletePrompt: 'branchesTab.deletePrompt',
+  forceDelete: 'branchesTab.forceDelete',
+  buttonDelete: 'branchesTab.buttonDelete',
+} as const;
 
 /** Case-insensitive match across the ref name, its upstream and subject. */
 function filterRefs(items: GitRef[], query: string): GitRef[] {
@@ -104,7 +100,7 @@ function BranchRow({
   busy: boolean;
   isBare: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   return (
     <div className="dd-ref-row" data-current={current || undefined}>
       {gitRef.kind === 'tag' ? (
@@ -157,7 +153,7 @@ function BranchRow({
           </Text>
           {gitRef.date > 0 && (
             <Text size="9px" c="dimmed" style={{ flex: '0 0 auto' }}>
-              {formatRelative(gitRef.date)}
+              {formatRelative(gitRef.date, locale)}
             </Text>
           )}
         </Group>
@@ -447,6 +443,7 @@ export function BranchesTab({ repo, isBare = false }: { repo: string; isBare?: b
       )}
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={branchModal}
         onClose={() => setBranchModal(false)}
         title={t(messages.modalNewBranch)}
@@ -493,6 +490,7 @@ export function BranchesTab({ repo, isBare = false }: { repo: string; isBare?: b
       </Modal>
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={tagModal}
         onClose={() => setTagModal(false)}
         title={t(messages.modalNewTag)}
@@ -535,6 +533,7 @@ export function BranchesTab({ repo, isBare = false }: { repo: string; isBare?: b
       </Modal>
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title={t(
@@ -545,8 +544,10 @@ export function BranchesTab({ repo, isBare = false }: { repo: string; isBare?: b
       >
         <Stack gap="sm">
           <Text size="sm">
-            {t(messages.deleteLead)} <strong>{deleteTarget?.name}</strong>
-            {t(messages.deleteTrail)}
+            <Trans
+              id={messages.deletePrompt}
+              values={{ name: <strong>{deleteTarget?.name}</strong> }}
+            />
           </Text>
           {deleteTarget?.kind === 'local' && (
             <Checkbox

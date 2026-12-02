@@ -12,28 +12,24 @@ import {
 } from '@tabler/icons-react';
 import { useAppStore } from '@/stores/app-store';
 import { pickAndAddRoot } from '@/lib/actions';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { Trans, useI18n, type MessageId } from '@/lib/i18n';
 
 const messages = {
-  addRoot: { en: 'Add root', 'zh-CN': '添加根目录' },
-  roots: { en: 'Roots', 'zh-CN': '根目录' },
-  addRootDirectory: { en: 'Add root directory…', 'zh-CN': '添加根目录…' },
-  renameCurrentRoot: { en: 'Rename current root…', 'zh-CN': '重命名当前根目录…' },
-  settings: { en: 'Settings', 'zh-CN': '设置' },
-  removeCurrentRoot: { en: 'Remove current root…', 'zh-CN': '移除当前根目录…' },
-  removeRootTitle: { en: 'Remove root?', 'zh-CN': '移除根目录？' },
-  removeRootPrefix: { en: 'Remove ', 'zh-CN': '从 DirDeck 中移除 ' },
-  removeRootSuffix: { en: ' from DirDeck?', 'zh-CN': '？' },
-  removeRootHint: {
-    en: 'The directory is not deleted. Its scan cache and saved expansion state are discarded.',
-    'zh-CN': '目录本身不会被删除，但其扫描缓存和已保存的展开状态将被丢弃。',
-  },
-  removeRoot: { en: 'Remove root', 'zh-CN': '移除根目录' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  renameRoot: { en: 'Rename root', 'zh-CN': '重命名根目录' },
-  displayName: { en: 'Display name', 'zh-CN': '显示名称' },
-  save: { en: 'Save', 'zh-CN': '保存' },
-} satisfies Record<string, LocalizedMessage>;
+  addRoot: 'rootMenu.addRoot',
+  roots: 'rootMenu.roots',
+  addRootDirectory: 'rootMenu.addRootDirectory',
+  renameCurrentRoot: 'rootMenu.renameCurrentRoot',
+  settings: 'rootMenu.settings',
+  removeCurrentRoot: 'rootMenu.removeCurrentRoot',
+  removeRootTitle: 'rootMenu.removeRootTitle',
+  removeRootPrompt: 'rootMenu.removeRootPrompt',
+  removeRootHint: 'rootMenu.removeRootHint',
+  removeRoot: 'rootMenu.removeRoot',
+  cancel: 'rootMenu.cancel',
+  renameRoot: 'rootMenu.renameRoot',
+  displayName: 'rootMenu.displayName',
+  save: 'rootMenu.save',
+} satisfies Record<string, MessageId>;
 
 export interface RootMenuProps {
   icon?: ReactNode;
@@ -83,9 +79,10 @@ export function RootMenu({
       children: (
         <Stack gap="xs">
           <Text size="sm">
-            {t(messages.removeRootPrefix)}
-            <strong>{activeRoot.name}</strong>
-            {t(messages.removeRootSuffix)}
+            <Trans
+              id={messages.removeRootPrompt}
+              values={{ root: <strong>{activeRoot.name}</strong> }}
+            />
           </Text>
           <Text size="xs" c="dimmed">
             {t(messages.removeRootHint)}
@@ -178,6 +175,7 @@ export function RootMenu({
       </Menu>
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={renameOpen}
         onClose={() => setRenameOpen(false)}
         title={t(messages.renameRoot)}

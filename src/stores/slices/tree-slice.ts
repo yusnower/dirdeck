@@ -1,4 +1,4 @@
-import { t, type LocalizedMessage } from '@/lib/i18n';
+import { t, type MessageId } from '@/lib/i18n';
 import { errorMessage, ipc, normalizeError } from '@/lib/ipc';
 import { reportError } from '@/lib/notify';
 import { dirname, isPathInside, pathDepth } from '@/lib/paths';
@@ -8,10 +8,10 @@ import { isCurrentScan, nextScanToken } from './root-slice';
 import { reconcileEntry } from '../reconcile';
 import type { SliceCreator, TreeSlice } from './types';
 
-const messages: Record<string, LocalizedMessage> = {
-  scanFailed: { en: 'Scan failed', 'zh-CN': '扫描失败' },
-  readFailed: { en: 'Could not read {path}', 'zh-CN': '无法读取 {path}' },
-  readDenied: { en: 'Permission denied for {path}', 'zh-CN': '没有权限读取 {path}' },
+const messages: Record<string, MessageId> = {
+  scanFailed: 'treeSlice.scanFailed',
+  readFailed: 'treeSlice.readFailed',
+  readDenied: 'treeSlice.readDenied',
 };
 
 export const createTreeSlice: SliceCreator<TreeSlice> = (set, get) => {

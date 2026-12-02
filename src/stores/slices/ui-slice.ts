@@ -1,11 +1,11 @@
 import { ipc } from '@/lib/ipc';
-import { t, type LocalizedMessage } from '@/lib/i18n';
+import { t, type MessageId } from '@/lib/i18n';
 import { reportError } from '@/lib/notify';
 import { readView, writeView } from '@/stores/persistence';
 import type { SliceCreator, UiSlice } from './types';
 
-const messages: Record<string, LocalizedMessage> = {
-  savePreferencesFailed: { en: 'Could not save preferences', 'zh-CN': '无法保存设置' },
+const messages: Record<string, MessageId> = {
+  savePreferencesFailed: 'uiSlice.savePreferencesFailed',
 };
 
 export const createUiSlice: SliceCreator<UiSlice> = (set, get) => ({

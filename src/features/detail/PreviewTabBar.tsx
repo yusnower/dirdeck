@@ -8,18 +8,15 @@ import { basename } from '@/lib/paths';
 import { KindIcon } from '@/components/KindIcon';
 
 const messages = {
-  previewToolbar: { en: 'Preview toolbar', 'zh-CN': '预览工具栏' },
-  previewTabs: { en: 'Preview tabs', 'zh-CN': '预览页签' },
-  unpinTooltip: {
-    en: 'Unpin — follow the selection again',
-    'zh-CN': '取消固定 — 重新跟随选择',
-  },
-  pinTooltip: { en: 'Pin — keep this tab open', 'zh-CN': '固定 — 保持此页签打开' },
-  unpinTab: { en: 'Unpin {title}', 'zh-CN': '取消固定 {title}' },
-  pinTab: { en: 'Pin {title}', 'zh-CN': '固定 {title}' },
-  closeTabTooltip: { en: 'Close tab', 'zh-CN': '关闭页签' },
-  closeTab: { en: 'Close {title}', 'zh-CN': '关闭 {title}' },
-};
+  previewToolbar: 'previewTabBar.previewToolbar',
+  previewTabs: 'previewTabBar.previewTabs',
+  unpinTooltip: 'previewTabBar.unpinTooltip',
+  pinTooltip: 'previewTabBar.pinTooltip',
+  unpinTab: 'previewTabBar.unpinTab',
+  pinTab: 'previewTabBar.pinTab',
+  closeTabTooltip: 'previewTabBar.closeTabTooltip',
+  closeTab: 'previewTabBar.closeTab',
+} as const;
 
 /**
  * The tab strip of the right-hand panel.

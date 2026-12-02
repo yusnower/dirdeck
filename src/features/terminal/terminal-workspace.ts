@@ -2,8 +2,8 @@ import { t } from '@/lib/i18n';
 import { basename } from '@/lib/paths';
 
 const messages = {
-  fallbackTabTitle: { en: 'Terminal', 'zh-CN': '终端' },
-};
+  fallbackTabTitle: 'terminalWorkspace.fallbackTabTitle',
+} as const;
 
 export type TerminalTabState = 'running' | 'exited' | 'failed';
 

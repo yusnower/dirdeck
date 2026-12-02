@@ -3,29 +3,26 @@ import { Loader, Text, Tooltip } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
 import type { DirEntry, GitStatus } from '@/lib/types';
 import { repoNameFromCommon } from '@/lib/format';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { DirtyDot, LockIcon } from '@/components/Badges';
 import { KindIcon } from '@/components/KindIcon';
 
 const messages = {
-  collapseName: { en: 'Collapse {name}', 'zh-CN': '折叠 {name}' },
-  expandName: { en: 'Expand {name}', 'zh-CN': '展开 {name}' },
-  linkedWorktreeOf: { en: 'Linked worktree of {owner}', 'zh-CN': '{owner} 的链接工作树' },
-  linkedWorktree: { en: 'Linked worktree', 'zh-CN': '链接工作树' },
-  branchLine: { en: 'Branch {branch}', 'zh-CN': '分支 {branch}' },
-  detachedHead: { en: 'Detached HEAD at {head}', 'zh-CN': 'HEAD 已分离，位于 {head}' },
-  noCommitsYet: { en: 'Repository has no commits yet', 'zh-CN': '仓库还没有提交' },
-  worktree: { en: 'worktree', 'zh-CN': '工作树' },
-  unborn: { en: 'unborn', 'zh-CN': '尚无分支' },
-  repoCount: { en: '{count} repo', 'zh-CN': '{count} 个仓库' },
-  repoCountPlural: { en: '{count} repos', 'zh-CN': '{count} 个仓库' },
-  worktreeCount: { en: '{count} wt', 'zh-CN': '{count} 个工作树' },
-  prunable: { en: 'prunable', 'zh-CN': '可清理' },
-  prunableTooltip: {
-    en: 'Metadata exists but the worktree directory is missing',
-    'zh-CN': '元数据仍然存在，但工作树目录已丢失',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  collapseName: 'treeRow.collapseName',
+  expandName: 'treeRow.expandName',
+  linkedWorktreeOf: 'treeRow.linkedWorktreeOf',
+  linkedWorktree: 'treeRow.linkedWorktree',
+  branchLine: 'treeRow.branchLine',
+  detachedHead: 'treeRow.detachedHead',
+  noCommitsYet: 'treeRow.noCommitsYet',
+  worktree: 'treeRow.worktree',
+  unborn: 'treeRow.unborn',
+  repoCount: 'treeRow.repoCount',
+  repoCountPlural: 'treeRow.repoCountPlural',
+  worktreeCount: 'treeRow.worktreeCount',
+  prunable: 'treeRow.prunable',
+  prunableTooltip: 'treeRow.prunableTooltip',
+} satisfies Record<string, MessageId>;
 
 export interface TreeRowProps {
   node: DirEntry;

@@ -789,34 +789,34 @@ pub fn preflight_worktree(git_bin: &str, path: &Path) -> AppResult<WorktreePrefl
     let mut blockers = vec![];
     let mut warnings = vec![];
     if is_main {
-        blockers.push("This is the main worktree and cannot be removed".to_string());
+        blockers.push(WorktreeNotice::MainWorktree);
     }
     if changes.staged > 0 || changes.unstaged > 0 || changes.untracked > 0 || changes.conflicts > 0
     {
-        blockers.push(format!(
-            "Uncommitted changes: {} staged, {} unstaged, {} untracked, {} conflicted",
-            changes.staged, changes.unstaged, changes.untracked, changes.conflicts
-        ));
+        blockers.push(WorktreeNotice::Uncommitted {
+            staged: changes.staged,
+            unstaged: changes.unstaged,
+            untracked: changes.untracked,
+            conflicts: changes.conflicts,
+        });
     }
     if submodule_changes {
-        blockers.push("Submodule working trees have changes".to_string());
+        blockers.push(WorktreeNotice::SubmoduleChanges);
     }
     if locked {
-        warnings.push("Worktree is locked; it will be unlocked before removal".to_string());
+        warnings.push(WorktreeNotice::Locked);
     }
     if unpushed > 0 {
-        warnings.push(format!(
-            "{unpushed} unpushed commit(s) will remain in the repository"
-        ));
+        warnings.push(WorktreeNotice::Unpushed { count: unpushed });
     }
     if changes.upstream.is_none() && changes.branch.is_some() {
-        warnings.push("No upstream branch is configured".to_string());
+        warnings.push(WorktreeNotice::NoUpstream);
     }
     if changes.branch.is_none() {
-        warnings.push("HEAD is detached".to_string());
+        warnings.push(WorktreeNotice::Detached);
     }
     if prunable {
-        warnings.push("Worktree directory is missing; prune the metadata".to_string());
+        warnings.push(WorktreeNotice::MissingDirectory);
     }
 
     Ok(WorktreePreflight {

@@ -11,50 +11,22 @@ import { KindIcon } from '@/components/KindIcon';
 import { collapseToTopLevel } from './tree-selection';
 
 const messages = {
-  partialFailure: { en: 'Force delete partially failed', 'zh-CN': '强制删除部分失败' },
-  permanentlyDeleted: { en: 'Permanently deleted', 'zh-CN': '已永久删除' },
-  deletedFailedDetail: {
-    en: '{removed} deleted; {failed} failed. {details}',
-    'zh-CN': '已删除 {removed} 项；{failed} 项失败。{details}',
-  },
-  oneItemDeleted: {
-    en: '{count} item permanently deleted',
-    'zh-CN': '已永久删除 {count} 项',
-  },
-  manyItemsDeleted: {
-    en: '{count} items permanently deleted',
-    'zh-CN': '已永久删除 {count} 项',
-  },
-  forceDeleteOneTitle: { en: 'Force delete {count} item?', 'zh-CN': '强制删除 {count} 项？' },
-  forceDeleteManyTitle: { en: 'Force delete {count} items?', 'zh-CN': '强制删除 {count} 项？' },
-  permanentDeletion: { en: 'Permanent deletion', 'zh-CN': '永久删除' },
-  bypassWarning: {
-    en: 'This bypasses Git safety checks and the system Trash. Uncommitted changes, unpushed commits, worktrees and nested repositories will be removed permanently.',
-    'zh-CN':
-      '此操作会绕过 Git 安全检查并跳过系统废纸篓。未提交的更改、未推送的提交、worktree 和嵌套仓库都将被永久删除。',
-  },
-  finderEquivalent: {
-    en: 'Equivalent to deleting the selected paths directly in Finder, but without Trash recovery.',
-    'zh-CN': '等同于在访达中直接删除所选路径，且无法通过废纸篓恢复。',
-  },
-  showingFirst: {
-    en: 'Showing the first 100 of {total} items.',
-    'zh-CN': '仅显示前 100 项（共 {total} 项）。',
-  },
-  acknowledge: {
-    en: 'I understand this cannot be undone',
-    'zh-CN': '我明白此操作无法撤销',
-  },
-  deletingProgress: {
-    en: 'Deleting {current} of {total}…',
-    'zh-CN': '正在删除第 {current} 项（共 {total} 项）…',
-  },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  permanentlyDeleteCount: {
-    en: 'Permanently delete {count}',
-    'zh-CN': '永久删除 {count} 项',
-  },
-};
+  partialFailure: 'forceDeleteDialog.partialFailure',
+  permanentlyDeleted: 'forceDeleteDialog.permanentlyDeleted',
+  deletedFailedDetail: 'forceDeleteDialog.deletedFailedDetail',
+  oneItemDeleted: 'forceDeleteDialog.oneItemDeleted',
+  manyItemsDeleted: 'forceDeleteDialog.manyItemsDeleted',
+  forceDeleteOneTitle: 'forceDeleteDialog.forceDeleteOneTitle',
+  forceDeleteManyTitle: 'forceDeleteDialog.forceDeleteManyTitle',
+  permanentDeletion: 'forceDeleteDialog.permanentDeletion',
+  bypassWarning: 'forceDeleteDialog.bypassWarning',
+  finderEquivalent: 'forceDeleteDialog.finderEquivalent',
+  showingFirst: 'forceDeleteDialog.showingFirst',
+  acknowledge: 'forceDeleteDialog.acknowledge',
+  deletingProgress: 'forceDeleteDialog.deletingProgress',
+  cancel: 'forceDeleteDialog.cancel',
+  permanentlyDeleteCount: 'forceDeleteDialog.permanentlyDeleteCount',
+} as const;
 
 export function ForceDeleteDialog({
   nodes,
@@ -131,6 +103,7 @@ export function ForceDeleteDialog({
 
   return (
     <Modal
+      closeButtonProps={{ 'aria-label': t('common.close') }}
       opened
       onClose={running ? () => undefined : onClose}
       centered
@@ -165,7 +138,7 @@ export function ForceDeleteDialog({
                   </Text>
                   {node.kind === 'worktree' && (
                     <Badge size="xs" color="violet" variant="light" radius="sm">
-                      worktree
+                      {t('batchDeleteDialog.worktree')}
                     </Badge>
                   )}
                 </Group>

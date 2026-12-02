@@ -17,11 +17,13 @@ import {
   IconTerminal2,
   IconLayoutSidebarRight,
 } from '@tabler/icons-react';
+import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { buildCssVariablesResolver, buildTheme } from './theme';
 import { useAppStore } from '@/stores/app-store';
 import type { FsChangedEvent } from '@/lib/types';
+import { ipc } from '@/lib/ipc';
 import { modKeyLabel } from '@/lib/format';
 import { dirname, isPathInside } from '@/lib/paths';
 import { copyPath, openInTerminal, pickAndAddRoot, revealPath } from '@/lib/actions';
@@ -32,7 +34,7 @@ import {
   diffLineHeight,
   uiScaleFromSize,
 } from '@/lib/fonts';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { applyCodeTheme, applyUiTheme } from '@/themes/apply';
 import { refreshThemes, useCodeTheme, useUiTheme } from '@/themes';
 import { AppHeader } from '@/components/AppHeader';
@@ -54,53 +56,31 @@ const queryClient = new QueryClient({
 });
 
 const messages = {
-  commandsGroup: { en: 'Commands', 'zh-CN': '命令' },
-  selectedGroup: { en: 'Selected', 'zh-CN': '所选' },
-  repositoriesGroup: { en: 'Repositories', 'zh-CN': '仓库' },
-  addRootCommand: { en: 'Add root directory…', 'zh-CN': '添加根目录…' },
-  addRootDescription: { en: 'Choose a folder to scan', 'zh-CN': '选择要扫描的文件夹' },
-  rescanCommand: { en: 'Rescan active root', 'zh-CN': '重新扫描当前根目录' },
-  lastScan: { en: 'Last scan {count} directories', 'zh-CN': '上次扫描了 {count} 个目录' },
-  noScanYet: { en: 'No scan yet', 'zh-CN': '尚未扫描' },
-  toggleDetailsCommand: { en: 'Toggle details panel', 'zh-CN': '切换详情面板' },
-  toggleTerminalCommand: { en: 'Toggle terminal', 'zh-CN': '切换终端' },
-  terminalDescription: {
-    en: 'Integrated shell in the selected folder',
-    'zh-CN': '在选中文件夹中启动内置 shell',
-  },
-  addRootFirst: { en: 'Add a root directory first', 'zh-CN': '请先添加根目录' },
-  openSettingsCommand: { en: 'Open settings', 'zh-CN': '打开设置' },
-  revealSelected: { en: 'Reveal selected in file manager', 'zh-CN': '在文件管理器中显示所选' },
-  terminalSelected: {
-    en: 'Open selected in integrated terminal',
-    'zh-CN': '在内置终端中打开所选',
-  },
-  systemTerminalSelected: {
-    en: 'Open selected in system terminal',
-    'zh-CN': '在系统终端中打开所选',
-  },
-  copySelectedPath: { en: 'Copy selected path', 'zh-CN': '复制所选路径' },
-  loadingDirDeck: { en: 'Loading DirDeck…', 'zh-CN': '正在加载 DirDeck…' },
-  emptyTitle: {
-    en: 'A workbench for directories and Git topology',
-    'zh-CN': '面向目录与 Git 拓扑的工作台',
-  },
-  emptyDescription: {
-    en: 'Add a root directory to browse its folders and automatically identify repositories, linked worktrees, submodules and bare repositories at any depth.',
-    'zh-CN':
-      '添加根目录即可浏览其中的文件夹，并自动识别任意深度的仓库、linked worktree、子模块和 bare 仓库。',
-  },
-  addRootAction: { en: 'Add root directory', 'zh-CN': '添加根目录' },
-  commandPaletteHint: { en: '{mod}K for the command palette', 'zh-CN': '按 {mod}K 打开命令面板' },
-  spotlightEmpty: {
-    en: 'No matching commands or repositories',
-    'zh-CN': '没有匹配的命令或仓库',
-  },
-  spotlightPlaceholder: {
-    en: 'Search commands, paths and repositories…',
-    'zh-CN': '搜索命令、路径和仓库…',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  commandsGroup: 'app.commandsGroup',
+  selectedGroup: 'app.selectedGroup',
+  repositoriesGroup: 'app.repositoriesGroup',
+  addRootCommand: 'app.addRootCommand',
+  addRootDescription: 'app.addRootDescription',
+  rescanCommand: 'app.rescanCommand',
+  lastScan: 'app.lastScan',
+  noScanYet: 'app.noScanYet',
+  toggleDetailsCommand: 'app.toggleDetailsCommand',
+  toggleTerminalCommand: 'app.toggleTerminalCommand',
+  terminalDescription: 'app.terminalDescription',
+  addRootFirst: 'app.addRootFirst',
+  openSettingsCommand: 'app.openSettingsCommand',
+  revealSelected: 'app.revealSelected',
+  terminalSelected: 'app.terminalSelected',
+  systemTerminalSelected: 'app.systemTerminalSelected',
+  copySelectedPath: 'app.copySelectedPath',
+  loadingDirDeck: 'app.loadingDirDeck',
+  emptyTitle: 'app.emptyTitle',
+  emptyDescription: 'app.emptyDescription',
+  addRootAction: 'app.addRootAction',
+  commandPaletteHint: 'app.commandPaletteHint',
+  spotlightEmpty: 'app.spotlightEmpty',
+  spotlightPlaceholder: 'app.spotlightPlaceholder',
+} satisfies Record<string, MessageId>;
 
 function SettingsSurface() {
   const open = useAppStore((state) => state.settingsOpen);
@@ -132,7 +112,7 @@ function AppView() {
   const openTerminalAt = useAppStore((state) => state.openTerminalAt);
 
   const { setColorScheme } = useMantineColorScheme();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const queryClientInstance = useQueryClient();
   const bootstrappedRef = useRef(false);
   const uiTheme = useUiTheme();
@@ -316,7 +296,7 @@ function AppView() {
         group: t(messages.commandsGroup),
         label: t(messages.rescanCommand),
         description: scan
-          ? t(messages.lastScan, { count: scan.scanned.toLocaleString() })
+          ? t(messages.lastScan, { count: scan.scanned.toLocaleString(locale) })
           : t(messages.noScanYet),
         leftSection: <IconRefresh size={15} />,
         onClick: () => void scanActive(),
@@ -411,6 +391,7 @@ function AppView() {
     activeRootId,
     toggleTerminal,
     openTerminalAt,
+    locale,
     t,
   ]);
 
@@ -488,6 +469,7 @@ function AppView() {
 }
 
 export function App() {
+  const { t } = useI18n();
   const uiFont = useAppStore((state) => state.prefs?.uiFont);
   const monoFont = useAppStore((state) => state.prefs?.monoFont);
   const uiFontSize = useAppStore((state) => state.prefs?.uiFontSize);
@@ -499,6 +481,13 @@ export function App() {
     [uiFont, monoFont, uiTheme],
   );
   const cssVariablesResolver = useMemo(() => buildCssVariablesResolver(), []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void ipc.setTrayLabels(t('native.show'), t('native.quit')).catch((error: unknown) => {
+      console.warn('Could not update tray labels', error);
+    });
+  }, [t]);
 
   // The interface size zooms the whole window, so the text, the icons and
   // the spacing grow together. The scale is a variable, so the stylesheet can
@@ -565,7 +554,7 @@ export function App() {
       cssVariablesResolver={cssVariablesResolver}
     >
       <Notifications position="bottom-right" limit={4} />
-      <ModalsProvider>
+      <ModalsProvider modalProps={{ closeButtonProps: { 'aria-label': t('common.close') } }}>
         <QueryClientProvider client={queryClient}>
           <AppView />
         </QueryClientProvider>

@@ -19,7 +19,7 @@ import {
 } from '@tabler/icons-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { FilePreview } from '@/lib/types';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { copyText, openFile } from '@/lib/actions';
 import { formatBytes } from '@/lib/format';
 import {
@@ -35,32 +35,23 @@ import { useAppStore } from '@/stores/app-store';
 import { useCodeTheme } from '@/themes';
 
 const messages = {
-  readingFile: { en: 'Reading file…', 'zh-CN': '正在读取文件…' },
-  couldNotReadFile: { en: 'Could not read file', 'zh-CN': '无法读取文件' },
-  lineStats: { en: '{lines} lines · {size}', 'zh-CN': '{lines} 行 · {size}' },
-  truncatedBadge: { en: 'truncated', 'zh-CN': '已截断' },
-  highlightSkippedBadge: { en: 'highlight skipped', 'zh-CN': '已跳过高亮' },
-  showRenderedTooltip: { en: 'Show the rendered preview', 'zh-CN': '显示渲染后的预览' },
-  previewButton: { en: 'Preview', 'zh-CN': '预览' },
-  showRenderedAria: { en: 'Show rendered preview', 'zh-CN': '显示渲染预览' },
-  wrapLabel: { en: 'Wrap', 'zh-CN': '自动换行' },
-  copyContentsTooltip: { en: 'Copy file contents', 'zh-CN': '复制文件内容' },
-  fileCopied: { en: 'File copied', 'zh-CN': '文件已复制' },
-  openWithTooltip: { en: 'Open with default application', 'zh-CN': '使用默认应用打开' },
-  openFileAria: { en: 'Open file', 'zh-CN': '打开文件' },
-  binaryUnavailable: {
-    en: 'Binary file — text preview is not available.',
-    'zh-CN': '二进制文件 — 无法提供文本预览。',
-  },
-  wrapLimit: {
-    en: 'Wrapped view is limited to the first {max} lines.',
-    'zh-CN': '换行视图仅显示前 {max} 行。',
-  },
-  previewTruncated: {
-    en: 'Preview truncated to {size}; the file is larger on disk.',
-    'zh-CN': '预览已截断至 {size}；文件在磁盘上更大。',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  readingFile: 'fileViewer.readingFile',
+  couldNotReadFile: 'fileViewer.couldNotReadFile',
+  lineStats: 'fileViewer.lineStats',
+  truncatedBadge: 'fileViewer.truncatedBadge',
+  highlightSkippedBadge: 'fileViewer.highlightSkippedBadge',
+  showRenderedTooltip: 'fileViewer.showRenderedTooltip',
+  previewButton: 'fileViewer.previewButton',
+  showRenderedAria: 'fileViewer.showRenderedAria',
+  wrapLabel: 'fileViewer.wrapLabel',
+  copyContentsTooltip: 'fileViewer.copyContentsTooltip',
+  fileCopied: 'fileViewer.fileCopied',
+  openWithTooltip: 'fileViewer.openWithTooltip',
+  openFileAria: 'fileViewer.openFileAria',
+  binaryUnavailable: 'fileViewer.binaryUnavailable',
+  wrapLimit: 'fileViewer.wrapLimit',
+  previewTruncated: 'fileViewer.previewTruncated',
+} satisfies Record<string, MessageId>;
 
 const MAX_WRAP_LINES = 8000;
 
@@ -84,7 +75,7 @@ export function FileViewer({
   /** Present for documents that also have a rendered view. */
   onRender?: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [wrap, setWrap] = useState(false);
   const codeTheme = useCodeTheme();
   const codeFontSize = useAppStore((state) => state.prefs?.codeFontSize);
@@ -202,7 +193,7 @@ export function FileViewer({
           </Badge>
           <Text size="9.5px" c="dimmed">
             {t(messages.lineStats, {
-              lines: lines.length.toLocaleString(),
+              lines: lines.length.toLocaleString(locale),
               size: formatBytes(preview.sizeBytes),
             })}
           </Text>
@@ -324,7 +315,7 @@ export function FileViewer({
           )}
           {wrap && lines.length > MAX_WRAP_LINES && (
             <div className="dd-code-truncated">
-              {t(messages.wrapLimit, { max: MAX_WRAP_LINES.toLocaleString() })}
+              {t(messages.wrapLimit, { max: MAX_WRAP_LINES.toLocaleString(locale) })}
             </div>
           )}
           {preview.truncated && (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActionIcon, Alert, Button, Group, Loader, Stack, Text, Tooltip } from '@mantine/core';
 import { IconAlertCircle, IconExternalLink, IconMaximize, IconZoomScan } from '@tabler/icons-react';
 import type { ImagePreview } from '@/lib/types';
-import type { LocalizedMessage } from '@/lib/i18n';
+import type { MessageId } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
 import { openFile } from '@/lib/actions';
 import { formatBytes } from '@/lib/format';
@@ -11,31 +11,13 @@ import { imageDataUri } from '@/lib/images';
 import { APP_VIEWER_SCOPE } from '@/lib/viewer-theme';
 
 const messages = {
-  readErrorTitle: {
-    en: 'Could not read the image',
-    'zh-CN': '无法读取图像',
-  },
-  tooLarge: {
-    en: 'This image is {size} — too large to preview inline.',
-    'zh-CN': '此图像大小为 {size}，过大而无法内联预览。',
-  },
-  openWithDefault: {
-    en: 'Open with the default application',
-    'zh-CN': '使用默认应用程序打开',
-  },
-  fitToPane: {
-    en: 'Fit to the pane',
-    'zh-CN': '适应面板',
-  },
-  actualSize: {
-    en: 'Show at actual size',
-    'zh-CN': '显示实际尺寸',
-  },
-  openImage: {
-    en: 'Open image',
-    'zh-CN': '打开图像',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  readErrorTitle: 'imageViewer.readErrorTitle',
+  tooLarge: 'imageViewer.tooLarge',
+  openWithDefault: 'imageViewer.openWithDefault',
+  fitToPane: 'imageViewer.fitToPane',
+  actualSize: 'imageViewer.actualSize',
+  openImage: 'imageViewer.openImage',
+} satisfies Record<string, MessageId>;
 
 interface NaturalSize {
   width: number;

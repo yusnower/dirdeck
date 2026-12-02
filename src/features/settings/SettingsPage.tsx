@@ -37,7 +37,7 @@ import type { Preferences } from '@/lib/types';
 import { errorMessage, ipc } from '@/lib/ipc';
 import { formatRelative, isMacPlatform } from '@/lib/format';
 import { copyPath, copyText, pickAndAddRoot } from '@/lib/actions';
-import { useI18n, type Locale, type LocalizedMessage } from '@/lib/i18n';
+import { isLocale, LOCALES, LOCALE_LABELS, useI18n, type MessageId } from '@/lib/i18n';
 import { terminalDiagnostics } from '@/features/terminal/terminal-diagnostics';
 import {
   assetPathsOf,
@@ -67,175 +67,101 @@ import {
 
 import { OpenWithSettings } from './OpenWithSettings';
 
-/**
- * The strings of the page, in English and Simplified Chinese.
- *
- * `t` picks the half that matches the current locale; placeholders like
- * `{name}` are filled from the values passed to it.
- */
+const LANGUAGE_OPTIONS = LOCALES.map((value) => ({ value, label: LOCALE_LABELS[value] }));
+
 const M = {
-  settingsTitle: { en: 'Settings', 'zh-CN': '设置' },
-  closeSettings: { en: 'Close settings', 'zh-CN': '关闭设置' },
-  settingsSections: { en: 'Settings sections', 'zh-CN': '设置分区' },
-  loadingPreferences: { en: 'Loading preferences…', 'zh-CN': '正在加载偏好设置…' },
+  settingsTitle: 'settingsPage.settingsTitle',
+  closeSettings: 'settingsPage.closeSettings',
+  settingsSections: 'settingsPage.settingsSections',
+  loadingPreferences: 'settingsPage.loadingPreferences',
 
-  sectionRoots: { en: 'Root directories', 'zh-CN': '根目录' },
-  sectionAppearance: { en: 'Appearance', 'zh-CN': '外观' },
-  sectionScanning: { en: 'Scanning & watching', 'zh-CN': '扫描与监听' },
-  sectionOpenWith: { en: 'Open with', 'zh-CN': '打开方式' },
-  sectionDiagnostics: { en: 'Diagnostics', 'zh-CN': '诊断' },
-  sectionOperations: { en: 'Recent operations', 'zh-CN': '最近操作' },
+  sectionRoots: 'settingsPage.sectionRoots',
+  sectionAppearance: 'settingsPage.sectionAppearance',
+  sectionScanning: 'settingsPage.sectionScanning',
+  sectionOpenWith: 'settingsPage.sectionOpenWith',
+  sectionDiagnostics: 'settingsPage.sectionDiagnostics',
+  sectionOperations: 'settingsPage.sectionOperations',
 
-  noRoots: { en: 'No roots registered.', 'zh-CN': '尚未注册根目录。' },
-  activeRootBadge: { en: 'active', 'zh-CN': '当前' },
-  copyRootPath: { en: 'Copy path', 'zh-CN': '复制路径' },
-  copyRootPathAria: { en: 'Copy root path', 'zh-CN': '复制根目录路径' },
-  removeRootTooltip: { en: 'Remove root', 'zh-CN': '移除根目录' },
-  addRootDirectory: { en: 'Add root directory', 'zh-CN': '添加根目录' },
-  removeRootTitle: { en: 'Remove root?', 'zh-CN': '移除根目录？' },
-  removeRootPrompt: { en: 'Remove {name}?', 'zh-CN': '移除 {name}？' },
-  removeRootNote: {
-    en: 'The folder on disk is not deleted.',
-    'zh-CN': '磁盘上的文件夹不会被删除。',
-  },
-  remove: { en: 'Remove', 'zh-CN': '移除' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
+  noRoots: 'settingsPage.noRoots',
+  activeRootBadge: 'settingsPage.activeRootBadge',
+  copyRootPath: 'settingsPage.copyRootPath',
+  copyRootPathAria: 'settingsPage.copyRootPathAria',
+  removeRootTooltip: 'settingsPage.removeRootTooltip',
+  addRootDirectory: 'settingsPage.addRootDirectory',
+  removeRootTitle: 'settingsPage.removeRootTitle',
+  removeRootPrompt: 'settingsPage.removeRootPrompt',
+  removeRootNote: 'settingsPage.removeRootNote',
+  remove: 'settingsPage.remove',
+  cancel: 'settingsPage.cancel',
 
-  language: { en: 'Language', 'zh-CN': '语言' },
-  languageEnglish: { en: 'English', 'zh-CN': 'English' },
-  languageChinese: { en: '简体中文', 'zh-CN': '简体中文' },
-  interfaceTheme: { en: 'Interface theme', 'zh-CN': '界面主题' },
-  interfaceThemeDesc: {
-    en: 'The colours of the window: the panels, the tree and the text. Taken from the VS Code themes.',
-    'zh-CN': '窗口的颜色：面板、目录树和文字。取自 VS Code 主题。',
-  },
-  codeTheme: { en: 'Code theme', 'zh-CN': '代码主题' },
-  codeThemeDesc: {
-    en: 'The source view, the diff viewer and the terminal, with the syntax colours of the theme. Independent of the interface theme.',
-    'zh-CN': '源代码视图、差异查看器和终端使用该主题的语法高亮颜色，与界面主题相互独立。',
-  },
-  iconTheme: { en: 'Icon theme', 'zh-CN': '图标主题' },
-  iconThemeDesc: {
-    en: 'The icons of the files and the folders. A theme of VS Code brings its own images or its own font; everything it does not name keeps the icon of the app.',
-    'zh-CN': '文件和文件夹的图标。VS Code 主题可以自带图片或字体；未涵盖的条目保留应用自带图标。',
-  },
-  themes: { en: 'Themes', 'zh-CN': '主题' },
-  themesDesc: {
-    en: 'Any VS Code colour theme can be added. The file is copied into the themes folder of the app, so it stays there.',
-    'zh-CN': '可以添加任何 VS Code 配色主题。文件会被复制到应用的主题文件夹中，以便长期保留。',
-  },
-  addTheme: { en: 'Add theme', 'zh-CN': '添加主题' },
-  themesFolder: { en: 'Themes folder: {folder}', 'zh-CN': '主题文件夹：{folder}' },
-  defaultIcons: { en: 'The icons of DirDeck', 'zh-CN': 'DirDeck 默认图标' },
-  removeTheme: { en: 'Remove this theme', 'zh-CN': '移除此主题' },
-  interfaceFont: { en: 'Interface font', 'zh-CN': '界面字体' },
-  interfaceFontDesc: {
-    en: 'The font of the interface and the tree. Sans-serif, like an editor sidebar.',
-    'zh-CN': '界面和目录树使用的字体。无衬线，如同编辑器的侧边栏。',
-  },
-  codeFont: { en: 'Code font', 'zh-CN': '代码字体' },
-  codeFontDesc: {
-    en: 'The font of the source view, the paths and the diff.',
-    'zh-CN': '源代码视图、路径和差异视图使用的字体。',
-  },
-  codeSize: { en: 'Code size', 'zh-CN': '代码字号' },
-  codeSizeDesc: {
-    en: 'The size of the text in the source view, the diff viewer and the terminal. The code is read for hours, so it does not follow the size of the interface.',
-    'zh-CN':
-      '源代码视图、差异查看器和终端中的文字大小。代码往往需要长时间阅读，因此不跟随界面大小。',
-  },
-  interfaceSize: { en: 'Interface size', 'zh-CN': '界面字号' },
-  interfaceSizeDesc: {
-    en: 'The size of the interface text. The tree and the panels scale with it; the code has a size of its own.',
-    'zh-CN': '界面文字的大小。目录树和面板会随之缩放；代码有独立的字号。',
-  },
-  rowDensity: { en: 'Row density', 'zh-CN': '行密度' },
-  densityCompact: { en: 'Compact', 'zh-CN': '紧凑' },
-  densityComfortable: { en: 'Comfortable', 'zh-CN': '宽松' },
+  language: 'settingsPage.language',
+  interfaceTheme: 'settingsPage.interfaceTheme',
+  interfaceThemeDesc: 'settingsPage.interfaceThemeDesc',
+  codeTheme: 'settingsPage.codeTheme',
+  codeThemeDesc: 'settingsPage.codeThemeDesc',
+  iconTheme: 'settingsPage.iconTheme',
+  iconThemeDesc: 'settingsPage.iconThemeDesc',
+  themes: 'settingsPage.themes',
+  themesDesc: 'settingsPage.themesDesc',
+  addTheme: 'settingsPage.addTheme',
+  themesFolder: 'settingsPage.themesFolder',
+  defaultIcons: 'settingsPage.defaultIcons',
+  removeTheme: 'settingsPage.removeTheme',
+  interfaceFont: 'settingsPage.interfaceFont',
+  interfaceFontDesc: 'settingsPage.interfaceFontDesc',
+  codeFont: 'settingsPage.codeFont',
+  codeFontDesc: 'settingsPage.codeFontDesc',
+  codeSize: 'settingsPage.codeSize',
+  codeSizeDesc: 'settingsPage.codeSizeDesc',
+  interfaceSize: 'settingsPage.interfaceSize',
+  interfaceSizeDesc: 'settingsPage.interfaceSizeDesc',
+  rowDensity: 'settingsPage.rowDensity',
+  densityCompact: 'settingsPage.densityCompact',
+  densityComfortable: 'settingsPage.densityComfortable',
 
-  watchRoots: { en: 'Watch expanded roots', 'zh-CN': '监听已展开的根目录' },
-  watchRootsDesc: {
-    en: 'Debounced filesystem events keep dirty state and branches fresh.',
-    'zh-CN': '经防抖处理的文件系统事件，让未提交状态和分支保持最新。',
-  },
-  scanDepth: { en: 'Topology scan depth', 'zh-CN': '拓扑扫描深度' },
-  scanDepthDesc: {
-    en: '0 = root only, 1 = one level below root. Deeper folders load lazily.',
-    'zh-CN': '0 = 仅根目录，1 = 根目录下一层。更深的文件夹按需加载。',
-  },
-  refreshInterval: { en: 'Status refresh interval', 'zh-CN': '状态刷新间隔' },
-  refreshIntervalDesc: {
-    en: 'How often visible repositories are polled, in seconds.',
-    'zh-CN': '可见仓库的轮询频率（秒）。',
-  },
-  ignoredNames: { en: 'Ignored folder names', 'zh-CN': '忽略的文件夹名称' },
-  ignoredNamesDesc: {
-    en: 'One per line. These folders are never scanned.',
-    'zh-CN': '每行一个。这些文件夹不会被扫描。',
-  },
-  ignoredGlobs: { en: 'Ignored globs', 'zh-CN': '忽略的 glob 规则' },
-  ignoredGlobsDesc: {
-    en: 'One glob per line, matched against folder names or paths.',
-    'zh-CN': '每行一条 glob，与文件夹名称或路径匹配。',
-  },
-  gitExecutable: { en: 'Git executable', 'zh-CN': 'Git 可执行文件' },
-  gitExecutableDesc: {
-    en: 'Leave empty to use `git` from PATH.',
-    'zh-CN': '留空则使用 PATH 中的 `git`。',
-  },
+  watchRoots: 'settingsPage.watchRoots',
+  watchRootsDesc: 'settingsPage.watchRootsDesc',
+  scanDepth: 'settingsPage.scanDepth',
+  scanDepthDesc: 'settingsPage.scanDepthDesc',
+  refreshInterval: 'settingsPage.refreshInterval',
+  refreshIntervalDesc: 'settingsPage.refreshIntervalDesc',
+  ignoredNames: 'settingsPage.ignoredNames',
+  ignoredNamesDesc: 'settingsPage.ignoredNamesDesc',
+  ignoredGlobs: 'settingsPage.ignoredGlobs',
+  ignoredGlobsDesc: 'settingsPage.ignoredGlobsDesc',
+  gitExecutable: 'settingsPage.gitExecutable',
+  gitExecutableDesc: 'settingsPage.gitExecutableDesc',
 
-  chooseThemeTitle: { en: 'Choose a VS Code theme', 'zh-CN': '选择 VS Code 主题' },
-  themeFileFilter: { en: 'Theme', 'zh-CN': '主题' },
-  themeAdded: { en: 'The theme was added', 'zh-CN': '主题已添加' },
+  chooseThemeTitle: 'settingsPage.chooseThemeTitle',
+  themeFileFilter: 'settingsPage.themeFileFilter',
+  themeAdded: 'settingsPage.themeAdded',
 
-  version: { en: 'Version', 'zh-CN': '版本' },
-  git: { en: 'Git', 'zh-CN': 'Git' },
-  platform: { en: 'Platform', 'zh-CN': '平台' },
-  dataDir: { en: 'Data dir', 'zh-CN': '数据目录' },
-  notFound: { en: 'not found', 'zh-CN': '未找到' },
-  copyDataDirectory: { en: 'Copy data directory', 'zh-CN': '复制数据目录' },
+  version: 'settingsPage.version',
+  git: 'settingsPage.git',
+  platform: 'settingsPage.platform',
+  dataDir: 'settingsPage.dataDir',
+  notFound: 'settingsPage.notFound',
+  copyDataDirectory: 'settingsPage.copyDataDirectory',
 
-  terminalDiagnostics: { en: 'Terminal input logging', 'zh-CN': '终端输入日志' },
-  terminalDiagnosticsDesc: {
-    en: 'Records the raw keystrokes of the terminal so a typing problem can be reproduced and reported. Off by default.',
-    'zh-CN': '记录终端的原始按键内容，用于复现并反馈输入问题。默认关闭。',
-  },
-  terminalDiagnosticsWarning: {
-    en: 'The log holds the raw keystrokes of the terminal and can contain passwords or other sensitive text. Check the report before sharing it.',
-    'zh-CN': '日志包含终端的原始按键内容，可能含有密码等敏感文本。分享报告前请先检查。',
-  },
-  terminalDiagnosticsNotes: {
-    en: 'The log stays in memory until the app restarts. The standard report includes event timing and stages. Copy a raw report only when the original input is needed.',
-    'zh-CN':
-      '日志保存在内存中，应用重启后清空。标准报告包含事件时间和阶段。需要原始输入时，可以单独复制原始报告。',
-  },
-  copyDiagnosticReport: { en: 'Copy diagnostic report', 'zh-CN': '复制诊断报告' },
-  copyRawDiagnosticReport: { en: 'Copy raw report', 'zh-CN': '复制原始报告' },
-  clearDiagnosticLog: { en: 'Clear', 'zh-CN': '清空' },
-  diagnosticReportCopied: { en: 'Diagnostic report copied', 'zh-CN': '诊断报告已复制' },
-  terminalDiagnosticsUpdateFailed: {
-    en: 'Could not update terminal input logging',
-    'zh-CN': '无法更新终端输入日志',
-  },
-  terminalDiagnosticsCopyFailed: {
-    en: 'Could not build the diagnostic report',
-    'zh-CN': '无法生成诊断报告',
-  },
-  terminalDiagnosticsClearFailed: {
-    en: 'Could not clear the diagnostic log',
-    'zh-CN': '无法清空诊断日志',
-  },
+  terminalDiagnostics: 'settingsPage.terminalDiagnostics',
+  terminalDiagnosticsDesc: 'settingsPage.terminalDiagnosticsDesc',
+  terminalDiagnosticsWarning: 'settingsPage.terminalDiagnosticsWarning',
+  terminalDiagnosticsNotes: 'settingsPage.terminalDiagnosticsNotes',
+  copyDiagnosticReport: 'settingsPage.copyDiagnosticReport',
+  copyRawDiagnosticReport: 'settingsPage.copyRawDiagnosticReport',
+  clearDiagnosticLog: 'settingsPage.clearDiagnosticLog',
+  diagnosticReportCopied: 'settingsPage.diagnosticReportCopied',
+  terminalDiagnosticsUpdateFailed: 'settingsPage.terminalDiagnosticsUpdateFailed',
+  terminalDiagnosticsCopyFailed: 'settingsPage.terminalDiagnosticsCopyFailed',
+  terminalDiagnosticsClearFailed: 'settingsPage.terminalDiagnosticsClearFailed',
 
-  noOperations: { en: 'No Git operations yet.', 'zh-CN': '尚无 Git 操作。' },
-  showAll: { en: 'Show all {count}', 'zh-CN': '显示全部 {count} 条' },
+  noOperations: 'settingsPage.noOperations',
+  showAll: 'settingsPage.showAll',
 
-  unsavedChanges: {
-    en: 'There are changes that are not saved yet.',
-    'zh-CN': '有尚未保存的更改。',
-  },
-  everythingSaved: { en: 'Everything is saved.', 'zh-CN': '所有更改均已保存。' },
-  save: { en: 'Save', 'zh-CN': '保存' },
-} satisfies Record<string, LocalizedMessage>;
+  unsavedChanges: 'settingsPage.unsavedChanges',
+  everythingSaved: 'settingsPage.everythingSaved',
+  save: 'settingsPage.save',
+} satisfies Record<string, MessageId>;
 
 /**
  * The files a theme needs: the images and the fonts of an icon theme.
@@ -271,7 +197,7 @@ function joinPath(folder: string, relative: string): string {
 /** The sections of the page, in the order they appear. */
 const SECTIONS: {
   id: string;
-  label: LocalizedMessage;
+  label: MessageId;
   icon: typeof IconFolders;
 }[] = [
   { id: 'roots', label: M.sectionRoots, icon: IconFolders },
@@ -785,12 +711,14 @@ export function SettingsPage() {
                           w={176}
                           className="dd-settings-input"
                           allowDeselect={false}
-                          data={[
-                            { value: 'en', label: t(M.languageEnglish) },
-                            { value: 'zh-CN', label: t(M.languageChinese) },
-                          ]}
+                          data={LANGUAGE_OPTIONS}
+                          renderOption={({ option }) => (
+                            <span lang={option.value}>{option.label}</span>
+                          )}
                           value={locale}
-                          onChange={(value) => setLocale((value ?? 'en') as Locale)}
+                          onChange={(value) => {
+                            if (isLocale(value)) setLocale(value);
+                          }}
                           aria-label={t(M.language)}
                           comboboxProps={{ withinPortal: true }}
                         />
@@ -881,7 +809,15 @@ export function SettingsPage() {
                           w={176}
                           className="dd-settings-input"
                           allowDeselect={false}
-                          data={UI_FONTS.map((font) => ({ value: font.value, label: font.label }))}
+                          data={UI_FONTS.map((font) => ({
+                            value: font.value,
+                            label:
+                              font.value === 'system'
+                                ? t('settingsPage.systemFont')
+                                : font.value === 'monospace'
+                                  ? t('settingsPage.monospaceFont')
+                                  : font.label,
+                          }))}
                           value={form.uiFont ?? DEFAULT_UI_FONT}
                           onChange={(value) => update('uiFont', value ?? DEFAULT_UI_FONT)}
                           comboboxProps={{ withinPortal: true }}
@@ -895,7 +831,10 @@ export function SettingsPage() {
                           allowDeselect={false}
                           data={MONO_FONTS.map((font) => ({
                             value: font.value,
-                            label: font.label,
+                            label:
+                              font.value === 'system'
+                                ? t('settingsPage.systemMonoFont')
+                                : font.label,
                           }))}
                           value={form.monoFont ?? DEFAULT_MONO_FONT}
                           onChange={(value) => update('monoFont', value ?? DEFAULT_MONO_FONT)}
@@ -1209,7 +1148,7 @@ export function SettingsPage() {
                                 </Text>
                               </div>
                               <Text size="10px" c="dimmed" style={{ flex: '0 0 auto' }}>
-                                {formatRelative(record.createdAt / 1000)}
+                                {formatRelative(record.createdAt / 1000, locale)}
                               </Text>
                             </div>
                           ))}

@@ -1,19 +1,19 @@
 import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef } from 'react-resizable-panels';
 import { useAppStore } from '@/stores/app-store';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { TreePanel } from '@/features/tree/TreePanel';
 import { DetailPanel } from '@/features/detail/DetailPanel';
 import { LazyFallback } from '@/components/LazyFallback';
 
 const messages = {
-  resizeCommitDetails: { en: 'Resize commit details', 'zh-CN': '调整提交详情大小' },
-  loadingCommit: { en: 'Loading commit', 'zh-CN': '正在加载提交' },
-  resizeTerminal: { en: 'Resize terminal', 'zh-CN': '调整终端大小' },
-  loadingTerminal: { en: 'Loading terminal', 'zh-CN': '正在加载终端' },
-  resizeNavigator: { en: 'Resize directory and extensions', 'zh-CN': '调整目录与扩展区大小' },
-  extensionsRegion: { en: 'Extensions', 'zh-CN': '扩展' },
-} satisfies Record<string, LocalizedMessage>;
+  resizeCommitDetails: 'workspace.resizeCommitDetails',
+  loadingCommit: 'workspace.loadingCommit',
+  resizeTerminal: 'workspace.resizeTerminal',
+  loadingTerminal: 'workspace.loadingTerminal',
+  resizeNavigator: 'workspace.resizeNavigator',
+  extensionsRegion: 'workspace.extensionsRegion',
+} satisfies Record<string, MessageId>;
 
 const CommitDetailPanel = lazy(() =>
   import('@/features/git/CommitDetailPanel').then((module) => ({

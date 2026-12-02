@@ -15,7 +15,7 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import type { FilePreview } from '@/lib/types';
-import type { LocalizedMessage } from '@/lib/i18n';
+import type { MessageId } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
 import { copyText, openFile, openUrl } from '@/lib/actions';
 import { errorMessage, ipc } from '@/lib/ipc';
@@ -27,79 +27,25 @@ import { APP_VIEWER_SCOPE } from '@/lib/viewer-theme';
 import { useCodeTheme } from '@/themes';
 
 const messages = {
-  remoteImageNotLoaded: {
-    en: 'Remote image not loaded',
-    'zh-CN': '未加载远程图像',
-  },
-  loadingImage: {
-    en: 'Loading image…',
-    'zh-CN': '正在加载图像…',
-  },
-  unsupportedLink: {
-    en: 'Unsupported link: {target}',
-    'zh-CN': '不支持的链接：{target}',
-  },
-  copyCode: {
-    en: 'Copy code',
-    'zh-CN': '复制代码',
-  },
-  codeCopied: {
-    en: 'Code copied',
-    'zh-CN': '已复制代码',
-  },
-  readingDocument: {
-    en: 'Reading document…',
-    'zh-CN': '正在读取文档…',
-  },
-  readErrorTitle: {
-    en: 'Could not read the document',
-    'zh-CN': '无法读取该文档',
-  },
-  truncatedBadge: {
-    en: 'truncated',
-    'zh-CN': '已截断',
-  },
-  lineCount: {
-    en: '{count} lines · {size}',
-    'zh-CN': '{count} 行 · {size}',
-  },
-  viewSourceTooltip: {
-    en: 'Show the raw Markdown',
-    'zh-CN': '显示原始 Markdown',
-  },
-  viewSourceAria: {
-    en: 'View Markdown source',
-    'zh-CN': '查看 Markdown 源代码',
-  },
-  raw: {
-    en: 'Raw',
-    'zh-CN': '原始',
-  },
-  copyMarkdown: {
-    en: 'Copy Markdown source',
-    'zh-CN': '复制 Markdown 源代码',
-  },
-  copiedNotice: {
-    en: 'Markdown copied',
-    'zh-CN': '已复制 Markdown',
-  },
-  openTooltip: {
-    en: 'Open with default application',
-    'zh-CN': '使用默认应用程序打开',
-  },
-  openAria: {
-    en: 'Open file',
-    'zh-CN': '打开文件',
-  },
-  binaryUnavailable: {
-    en: 'Binary file — Markdown preview is not available.',
-    'zh-CN': '二进制文件 — 无法提供 Markdown 预览。',
-  },
-  truncatedNotice: {
-    en: 'Preview truncated to {size}; the file is larger on disk.',
-    'zh-CN': '预览已截断至 {size}；磁盘上的文件更大。',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  remoteImageNotLoaded: 'markdownViewer.remoteImageNotLoaded',
+  loadingImage: 'markdownViewer.loadingImage',
+  unsupportedLink: 'markdownViewer.unsupportedLink',
+  copyCode: 'markdownViewer.copyCode',
+  codeCopied: 'markdownViewer.codeCopied',
+  readingDocument: 'markdownViewer.readingDocument',
+  readErrorTitle: 'markdownViewer.readErrorTitle',
+  truncatedBadge: 'markdownViewer.truncatedBadge',
+  lineCount: 'markdownViewer.lineCount',
+  viewSourceTooltip: 'markdownViewer.viewSourceTooltip',
+  viewSourceAria: 'markdownViewer.viewSourceAria',
+  raw: 'markdownViewer.raw',
+  copyMarkdown: 'markdownViewer.copyMarkdown',
+  copiedNotice: 'markdownViewer.copiedNotice',
+  openTooltip: 'markdownViewer.openTooltip',
+  openAria: 'markdownViewer.openAria',
+  binaryUnavailable: 'markdownViewer.binaryUnavailable',
+  truncatedNotice: 'markdownViewer.truncatedNotice',
+} satisfies Record<string, MessageId>;
 
 /**
  * The schema follows GitHub's sanitation, with one addition: inline image
@@ -358,7 +304,7 @@ export function MarkdownViewer({
   error?: string | null;
   onViewSource?: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const basePath = preview?.path ?? '';
   const content = preview?.content ?? '';
   const lineCount = useMemo(() => (content ? content.split('\n').length : 0), [content]);
@@ -463,7 +409,7 @@ export function MarkdownViewer({
           </Badge>
           <Text size="9.5px" c="dimmed">
             {t(messages.lineCount, {
-              count: lineCount.toLocaleString(),
+              count: lineCount.toLocaleString(locale),
               size: formatBytes(preview.sizeBytes),
             })}
           </Text>

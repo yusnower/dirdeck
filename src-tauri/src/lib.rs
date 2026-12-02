@@ -158,6 +158,20 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+struct TrayMenuItems {
+    show: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+#[tauri::command]
+fn set_tray_labels(app: tauri::AppHandle, show: String, quit: String) -> Result<(), String> {
+    if let Some(items) = app.try_state::<TrayMenuItems>() {
+        items.show.set_text(show).map_err(|err| err.to_string())?;
+        items.quit.set_text(quit).map_err(|err| err.to_string())?;
+    }
+    Ok(())
+}
+
 fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "tray_show", "Show DirDeck", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
@@ -204,6 +218,7 @@ fn setup_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
+    app.manage(TrayMenuItems { show, quit });
     eprintln!("[dirdeck] tray ready");
 
     Ok(())
@@ -317,6 +332,7 @@ pub fn run_with_root(startup_root: Option<String>) {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_tray_labels,
             commands::list_roots,
             commands::add_root,
             commands::remove_root,

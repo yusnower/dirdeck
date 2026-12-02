@@ -162,7 +162,7 @@ function LogRow({
   onCloseMenu: () => void;
   onViewDetails: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const commit = row.commit;
   const refs = commit.refs.slice(0, 3);
   const extraRefs = commit.refs.length - refs.length;
@@ -223,9 +223,9 @@ function LogRow({
           <Text span className="dd-log-author" title={`${commit.author} <${commit.email}>`}>
             {commit.author}
           </Text>
-          <Tooltip label={formatTimestamp(commit.timestamp)}>
+          <Tooltip label={formatTimestamp(commit.timestamp, locale)}>
             <Text span className="dd-log-date">
-              {formatRelative(commit.timestamp)}
+              {formatRelative(commit.timestamp, locale)}
             </Text>
           </Tooltip>
         </div>
@@ -260,6 +260,7 @@ function LogRow({
  * address, the exact time and every ref.
  */
 function CommitHint({ commit }: { commit: GitCommit }) {
+  const { locale } = useI18n();
   return (
     <Stack gap={4} maw={320}>
       <Text size="10.5px" ff="monospace" style={{ wordBreak: 'break-all' }}>
@@ -269,7 +270,7 @@ function CommitHint({ commit }: { commit: GitCommit }) {
         {commit.author} &lt;{commit.email}&gt;
       </Text>
       <Text size="10.5px">
-        {formatTimestamp(commit.timestamp)} · {formatRelative(commit.timestamp)}
+        {formatTimestamp(commit.timestamp, locale)} · {formatRelative(commit.timestamp, locale)}
       </Text>
       {commit.refs.length > 0 && (
         <Group gap={4} wrap="wrap">

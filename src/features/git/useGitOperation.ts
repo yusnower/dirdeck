@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { t, type LocalizedMessage } from '@/lib/i18n';
+import { t, type MessageId } from '@/lib/i18n';
 import { useAppStore } from '@/stores/app-store';
 import type { GitOperation, OperationResult } from '@/lib/types';
 import { messages } from './messages';
 
-const LABELS: Record<string, LocalizedMessage> = {
+const LABELS: Record<string, MessageId> = {
   stage: messages.stagedChanges,
   unstage: messages.unstagedChanges,
   discard: messages.discardedChanges,

@@ -93,6 +93,12 @@ bash scripts/create-fixtures.sh /tmp/dirdeck-fixtures
 
 然后把 `/tmp/dirdeck-fixtures` 添加为 DirDeck 中的一个根目录。
 
+## 界面翻译
+
+翻译词条位于 `src/lib/locales/`。新增界面文案时，先在 `en.json` 添加一个按功能分组的稳定键，再将同一个键加到其他语言文件。调用 `useI18n().t('feature.key')` 渲染文案；在非 React 代码中使用 `t('feature.key')`。
+
+译文可以调整 `{name}`、`{count}` 等占位符的顺序，但不能省略或修改占位符的名称。需要保留内联格式（例如 Git 命令）时，使用 `Trans` 传入 React 节点，而不要把句子拆成几段。测试会检查各语言的键和占位符是否一致。
+
 ## 开发命令
 
 | 命令 | 作用 |

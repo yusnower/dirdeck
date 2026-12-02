@@ -552,6 +552,43 @@ pub struct StashEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum WorktreeNotice {
+    MainWorktree,
+    Uncommitted {
+        staged: u32,
+        unstaged: u32,
+        untracked: u32,
+        conflicts: u32,
+    },
+    SubmoduleChanges,
+    Locked,
+    Unpushed {
+        count: u32,
+    },
+    NoUpstream,
+    Detached,
+    MissingDirectory,
+}
+
+impl std::fmt::Display for WorktreeNotice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MainWorktree => f.write_str("This is the main worktree and cannot be removed"),
+            Self::Uncommitted { staged, unstaged, untracked, conflicts } => write!(
+                f, "Uncommitted changes: {staged} staged, {unstaged} unstaged, {untracked} untracked, {conflicts} conflicted"
+            ),
+            Self::SubmoduleChanges => f.write_str("Submodule working trees have changes"),
+            Self::Locked => f.write_str("Worktree is locked; it will be unlocked before removal"),
+            Self::Unpushed { count } => write!(f, "{count} unpushed commit(s) will remain in the repository"),
+            Self::NoUpstream => f.write_str("No upstream branch is configured"),
+            Self::Detached => f.write_str("HEAD is detached"),
+            Self::MissingDirectory => f.write_str("Worktree directory is missing; prune the metadata"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorktreePreflight {
     pub path: String,
@@ -567,9 +604,19 @@ pub struct WorktreePreflight {
     pub untracked: u32,
     pub unpushed: u32,
     pub submodule_changes: bool,
-    pub blockers: Vec<String>,
-    pub warnings: Vec<String>,
+    pub blockers: Vec<WorktreeNotice>,
+    pub warnings: Vec<WorktreeNotice>,
     pub safe_to_remove: bool,
+}
+
+impl WorktreePreflight {
+    pub fn blockers_message(&self) -> String {
+        self.blockers
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

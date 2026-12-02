@@ -332,6 +332,16 @@ export interface StashEntry {
   hash: string;
 }
 
+export type WorktreeNotice =
+  | { kind: 'mainWorktree' }
+  | { kind: 'uncommitted'; staged: number; unstaged: number; untracked: number; conflicts: number }
+  | { kind: 'submoduleChanges' }
+  | { kind: 'locked' }
+  | { kind: 'unpushed'; count: number }
+  | { kind: 'noUpstream' }
+  | { kind: 'detached' }
+  | { kind: 'missingDirectory' };
+
 export interface WorktreePreflight {
   path: string;
   branch?: string | null;
@@ -346,8 +356,8 @@ export interface WorktreePreflight {
   untracked: number;
   unpushed: number;
   submoduleChanges: boolean;
-  blockers: string[];
-  warnings: string[];
+  blockers: WorktreeNotice[];
+  warnings: WorktreeNotice[];
   safeToRemove: boolean;
 }
 

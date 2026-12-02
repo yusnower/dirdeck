@@ -42,7 +42,7 @@ export function CommitDetailPanel({
   hash: string | null;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
   const detailQuery = useQuery({
@@ -137,13 +137,13 @@ export function CommitDetailPanel({
               </Group>
               <Group gap={8} wrap="wrap">
                 <Text size="10.5px" c="dimmed">
-                  {detail.commit.author} · {formatRelative(detail.commit.timestamp)}
+                  {detail.commit.author} · {formatRelative(detail.commit.timestamp, locale)}
                 </Text>
                 <Text
                   size="10px"
                   c="dimmed"
                   ff="monospace"
-                  title={formatTimestamp(detail.commit.timestamp)}
+                  title={formatTimestamp(detail.commit.timestamp, locale)}
                 >
                   {detail.commit.hash.slice(0, 10)}
                 </Text>

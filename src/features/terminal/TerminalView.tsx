@@ -30,14 +30,11 @@ export interface TerminalHandlers {
 export type RegisterTerminal = (id: string, handlers: TerminalHandlers) => () => void;
 
 const messages = {
-  processExited: { en: 'process exited', 'zh-CN': '进程已退出' },
-  processExitedWithCode: {
-    en: 'process exited with code {code}',
-    'zh-CN': '进程已退出，退出码为 {code}',
-  },
-  startingShell: { en: 'Starting shell…', 'zh-CN': '正在启动 shell…' },
-  shellStartFailed: { en: 'Could not start the shell', 'zh-CN': '无法启动 shell' },
-};
+  processExited: 'terminalView.processExited',
+  processExitedWithCode: 'terminalView.processExitedWithCode',
+  startingShell: 'terminalView.startingShell',
+  shellStartFailed: 'terminalView.shellStartFailed',
+} as const;
 
 /**
  * When the compositor stops delivering animation frames (fully occluded or

@@ -28,34 +28,22 @@ import {
 } from './terminal-workspace';
 
 const messages = {
-  sessionsLabel: { en: 'Terminal sessions', 'zh-CN': '终端会话' },
-  closeTab: { en: 'Close {title}', 'zh-CN': '关闭 {title}' },
-  stateFailed: { en: 'failed', 'zh-CN': '失败' },
-  stateExited: { en: 'exited', 'zh-CN': '已退出' },
-  newTerminal: { en: 'New terminal', 'zh-CN': '新建终端' },
-  eventsUnavailable: { en: 'Terminal events are unavailable', 'zh-CN': '终端事件不可用' },
-  preparing: { en: 'Preparing the terminal', 'zh-CN': '正在准备终端' },
-  preparingEllipsis: { en: 'Preparing the terminal…', 'zh-CN': '正在准备终端…' },
-  selectFolderFirst: { en: 'Select a folder first', 'zh-CN': '请先选择文件夹' },
-  tabLimitReached: { en: 'Terminal tab limit reached', 'zh-CN': '终端标签页数量已达上限' },
-  newInCurrentFolder: {
-    en: 'New terminal in the current folder',
-    'zh-CN': '在当前文件夹中新建终端',
-  },
-  noDirectorySelected: { en: 'No directory selected', 'zh-CN': '未选择目录' },
-  hidePanel: {
-    en: 'Hide terminal panel (sessions keep running)',
-    'zh-CN': '隐藏终端面板（会话将继续运行）',
-  },
-  openTerminalHint: {
-    en: 'Open a terminal to start a shell in the current folder.',
-    'zh-CN': '打开终端，即可在当前文件夹中启动 shell。',
-  },
-  addRootHint: {
-    en: 'Add a root directory to use the integrated terminal.',
-    'zh-CN': '添加根目录后即可使用集成终端。',
-  },
-};
+  sessionsLabel: 'terminalPanel.sessionsLabel',
+  closeTab: 'terminalPanel.closeTab',
+  stateFailed: 'terminalPanel.stateFailed',
+  stateExited: 'terminalPanel.stateExited',
+  newTerminal: 'terminalPanel.newTerminal',
+  eventsUnavailable: 'terminalPanel.eventsUnavailable',
+  preparing: 'terminalPanel.preparing',
+  preparingEllipsis: 'terminalPanel.preparingEllipsis',
+  selectFolderFirst: 'terminalPanel.selectFolderFirst',
+  tabLimitReached: 'terminalPanel.tabLimitReached',
+  newInCurrentFolder: 'terminalPanel.newInCurrentFolder',
+  noDirectorySelected: 'terminalPanel.noDirectorySelected',
+  hidePanel: 'terminalPanel.hidePanel',
+  openTerminalHint: 'terminalPanel.openTerminalHint',
+  addRootHint: 'terminalPanel.addRootHint',
+} as const;
 
 /**
  * One mounted terminal session, isolated from the tab strip renders.

@@ -53,7 +53,7 @@ I built DirDeck to provide a lightweight local workspace for this workflow, with
 
 ### Appearance and preferences
 
-- Switch between English and Simplified Chinese under **Settings → Appearance → Language**.
+- Switch languages under **Settings → Appearance → Language**: English, Simplified Chinese, Traditional Chinese, Japanese, German, French, Spanish, Korean, or Brazilian Portuguese. DirDeck starts in your preferred supported system language and remembers your selection.
 - Choose independent interface, code and file icon themes. Import compatible VS Code themes and icon themes.
 - Customize fonts, text sizes, tree density, scan depth, ignored folders and the Git executable.
 

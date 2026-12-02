@@ -9,7 +9,7 @@ import {
   IconWorld,
 } from '@tabler/icons-react';
 import type { FilePreview } from '@/lib/types';
-import type { LocalizedMessage } from '@/lib/i18n';
+import type { MessageId } from '@/lib/i18n';
 import { useI18n } from '@/lib/i18n';
 import { copyText, openFile } from '@/lib/actions';
 import { formatBytes } from '@/lib/format';
@@ -17,83 +17,26 @@ import { basename } from '@/lib/paths';
 import { APP_VIEWER_SCOPE } from '@/lib/viewer-theme';
 
 const messages = {
-  readingDocument: {
-    en: 'Reading document…',
-    'zh-CN': '正在读取文档…',
-  },
-  readErrorTitle: {
-    en: 'Could not read the document',
-    'zh-CN': '无法读取该文档',
-  },
-  tryAgain: {
-    en: 'Try again',
-    'zh-CN': '重试',
-  },
-  sandboxNotice: {
-    en: 'Scripts, forms, popups and remote resources are disabled',
-    'zh-CN': '脚本、表单、弹出窗口和远程资源均已禁用',
-  },
-  sandboxBadge: {
-    en: 'sandboxed',
-    'zh-CN': '沙箱',
-  },
-  truncatedBadge: {
-    en: 'truncated',
-    'zh-CN': '已截断',
-  },
-  lineCount: {
-    en: '{count} lines · {size}',
-    'zh-CN': '{count} 行 · {size}',
-  },
-  reloadTooltip: {
-    en: 'Reload the rendered page',
-    'zh-CN': '重新加载渲染后的页面',
-  },
-  reloadAria: {
-    en: 'Reload HTML preview',
-    'zh-CN': '重新加载 HTML 预览',
-  },
-  viewSourceTooltip: {
-    en: 'Show the raw HTML',
-    'zh-CN': '显示原始 HTML',
-  },
-  viewSourceAria: {
-    en: 'View HTML source',
-    'zh-CN': '查看 HTML 源代码',
-  },
-  raw: {
-    en: 'Raw',
-    'zh-CN': '原始',
-  },
-  copyHtml: {
-    en: 'Copy HTML source',
-    'zh-CN': '复制 HTML 源代码',
-  },
-  copiedNotice: {
-    en: 'HTML copied',
-    'zh-CN': '已复制 HTML',
-  },
-  openTooltip: {
-    en: 'Open with default application',
-    'zh-CN': '使用默认应用程序打开',
-  },
-  openAria: {
-    en: 'Open file',
-    'zh-CN': '打开文件',
-  },
-  binaryUnavailable: {
-    en: 'Binary file — HTML preview is not available.',
-    'zh-CN': '二进制文件 — 无法提供 HTML 预览。',
-  },
-  previewTitle: {
-    en: 'HTML preview of {name}',
-    'zh-CN': '{name} 的 HTML 预览',
-  },
-  truncatedNotice: {
-    en: 'Preview truncated to {size}; the file is larger on disk.',
-    'zh-CN': '预览已截断至 {size}；磁盘上的文件更大。',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  readingDocument: 'htmlViewer.readingDocument',
+  readErrorTitle: 'htmlViewer.readErrorTitle',
+  tryAgain: 'htmlViewer.tryAgain',
+  sandboxNotice: 'htmlViewer.sandboxNotice',
+  sandboxBadge: 'htmlViewer.sandboxBadge',
+  truncatedBadge: 'htmlViewer.truncatedBadge',
+  lineCount: 'htmlViewer.lineCount',
+  reloadTooltip: 'htmlViewer.reloadTooltip',
+  reloadAria: 'htmlViewer.reloadAria',
+  viewSourceTooltip: 'htmlViewer.viewSourceTooltip',
+  viewSourceAria: 'htmlViewer.viewSourceAria',
+  raw: 'htmlViewer.raw',
+  copyHtml: 'htmlViewer.copyHtml',
+  copiedNotice: 'htmlViewer.copiedNotice',
+  openTooltip: 'htmlViewer.openTooltip',
+  openAria: 'htmlViewer.openAria',
+  binaryUnavailable: 'htmlViewer.binaryUnavailable',
+  previewTitle: 'htmlViewer.previewTitle',
+  truncatedNotice: 'htmlViewer.truncatedNotice',
+} satisfies Record<string, MessageId>;
 
 /**
  * Remove the two tags that can still cause a network request or an automatic
@@ -133,7 +76,7 @@ export function HtmlViewer({
   /** Re-read the file from disk; the iframe is remounted either way. */
   onReload?: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [reloadKey, setReloadKey] = useState(0);
   const lineCount = useMemo(
     () => (preview?.content ? preview.content.split('\n').length : 0),
@@ -215,7 +158,7 @@ export function HtmlViewer({
           </Tooltip>
           <Text size="9.5px" c="dimmed">
             {t(messages.lineCount, {
-              count: lineCount.toLocaleString(),
+              count: lineCount.toLocaleString(locale),
               size: formatBytes(preview.sizeBytes),
             })}
           </Text>

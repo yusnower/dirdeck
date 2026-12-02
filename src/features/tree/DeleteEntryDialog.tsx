@@ -4,84 +4,40 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import type { DirEntry } from '@/lib/types';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { useI18n } from '@/lib/i18n';
+import { Trans, useI18n } from '@/lib/i18n';
 import { useAppStore } from '@/stores/app-store';
 import { useGitOperation } from '@/features/git/useGitOperation';
+import { worktreeNoticeText } from '@/features/worktrees/notices';
 
 const messages = {
-  movedToTrash: { en: 'Moved to Trash', 'zh-CN': '已移入废纸篓' },
-  couldNotMoveToTrash: { en: 'Could not move to Trash', 'zh-CN': '无法移入废纸篓' },
-  removeWorktreeTitle: { en: 'Remove worktree?', 'zh-CN': '移除 worktree？' },
-  moveToTrashTitle: { en: 'Move to Trash?', 'zh-CN': '移入废纸篓？' },
-  checkingWork: {
-    en: 'Checking for uncommitted and unpushed work…',
-    'zh-CN': '正在检查未提交和未推送的更改…',
-  },
-  couldNotInspect: { en: 'Could not inspect worktree', 'zh-CN': '无法检查 worktree' },
-  notSafeTitle: { en: 'Not safe to remove', 'zh-CN': '无法安全移除' },
-  safeTitle: { en: 'Safe to remove', 'zh-CN': '可以安全移除' },
-  safeBodyBefore: {
-    en: 'The worktree has no uncommitted changes. It will be removed with',
-    'zh-CN': '该 worktree 没有未提交的更改。它将通过',
-  },
-  safeBodyAfter: {
-    en: '; the working tree and its administrative metadata are removed together. This is not a Trash operation.',
-    'zh-CN': ' 移除；工作树及其管理元数据会被一并移除。此操作不会移入废纸篓。',
-  },
-  unlock: { en: 'Unlock', 'zh-CN': '解锁' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  removeWorktree: { en: 'Remove worktree', 'zh-CN': '移除 worktree' },
-  moveToTrashPromptBefore: { en: 'Move', 'zh-CN': '将' },
-  moveToTrashPromptAfter: { en: 'to the system Trash?', 'zh-CN': '移入系统废纸篓？' },
-  bareRepository: {
-    en: 'This is a bare Git repository. Its metadata and refs will move to Trash.',
-    'zh-CN': '这是一个裸 Git 仓库。其元数据和引用将移入废纸篓。',
-  },
-  submoduleTree: {
-    en: 'This is a submodule working tree. The parent repository will see it as deleted.',
-    'zh-CN': '这是一个子模块工作树。父仓库将视其为已删除。',
-  },
-  gitWorkingTree: {
-    en: 'This is a Git working tree. Its files and .git metadata will move to Trash.',
-    'zh-CN': '这是一个 Git 工作树。其文件和 .git 元数据将移入废纸篓。',
-  },
-  mainWorktreeOne: {
-    en: 'This main worktree has {count} linked worktree. Removing it will break their shared Git metadata.',
-    'zh-CN': '该主 worktree 链接了 {count} 个 worktree。移除它将破坏它们共享的 Git 元数据。',
-  },
-  mainWorktreeMany: {
-    en: 'This main worktree has {count} linked worktrees. Removing it will break their shared Git metadata.',
-    'zh-CN': '该主 worktree 链接了 {count} 个 worktree。移除它将破坏它们共享的 Git 元数据。',
-  },
-  repositoryCount: { en: '{count} repository', 'zh-CN': '{count} 个仓库' },
-  repositoriesCount: { en: '{count} repositories', 'zh-CN': '{count} 个仓库' },
-  linkedWorktreeCount: { en: '{count} linked worktree', 'zh-CN': '{count} 个链接的 worktree' },
-  linkedWorktreesCount: {
-    en: '{count} linked worktrees',
-    'zh-CN': '{count} 个链接的 worktree',
-  },
-  folderContains: {
-    en: 'This folder contains {repos} and {worktrees} below it.',
-    'zh-CN': '该文件夹下包含 {repos} 和 {worktrees}。',
-  },
-  nestedWorktreesBefore: {
-    en: 'Linked worktrees below this folder will first be removed with',
-    'zh-CN': '该文件夹下链接的 worktree 将先通过',
-  },
-  nestedWorktreesAfter: {
-    en: ', then the remaining folder is moved to Trash. Worktrees with uncommitted changes will block the operation.',
-    'zh-CN': ' 移除，然后剩余文件夹会移入废纸篓。存在未提交更改的 worktree 会阻止此操作。',
-  },
-  symlinkOnly: {
-    en: 'Only the symlink will be moved to Trash, not its target.',
-    'zh-CN': '只有符号链接本身会被移入废纸篓，不会移动其目标。',
-  },
-  trashFooter: {
-    en: 'The folder is moved to the system Trash and can be restored. Registered roots cannot be deleted this way.',
-    'zh-CN': '文件夹会移入系统废纸篓，可以恢复。注册的根目录无法通过此方式删除。',
-  },
-  moveToTrash: { en: 'Move to Trash', 'zh-CN': '移入废纸篓' },
-};
+  movedToTrash: 'deleteEntryDialog.movedToTrash',
+  couldNotMoveToTrash: 'deleteEntryDialog.couldNotMoveToTrash',
+  removeWorktreeTitle: 'deleteEntryDialog.removeWorktreeTitle',
+  moveToTrashTitle: 'deleteEntryDialog.moveToTrashTitle',
+  checkingWork: 'deleteEntryDialog.checkingWork',
+  couldNotInspect: 'deleteEntryDialog.couldNotInspect',
+  notSafeTitle: 'deleteEntryDialog.notSafeTitle',
+  safeTitle: 'deleteEntryDialog.safeTitle',
+  safeBody: 'deleteEntryDialog.safeBody',
+  unlock: 'deleteEntryDialog.unlock',
+  cancel: 'deleteEntryDialog.cancel',
+  removeWorktree: 'deleteEntryDialog.removeWorktree',
+  moveToTrashPrompt: 'deleteEntryDialog.moveToTrashPrompt',
+  bareRepository: 'deleteEntryDialog.bareRepository',
+  submoduleTree: 'deleteEntryDialog.submoduleTree',
+  gitWorkingTree: 'deleteEntryDialog.gitWorkingTree',
+  mainWorktreeOne: 'deleteEntryDialog.mainWorktreeOne',
+  mainWorktreeMany: 'deleteEntryDialog.mainWorktreeMany',
+  repositoryCount: 'deleteEntryDialog.repositoryCount',
+  repositoriesCount: 'deleteEntryDialog.repositoriesCount',
+  linkedWorktreeCount: 'deleteEntryDialog.linkedWorktreeCount',
+  linkedWorktreesCount: 'deleteEntryDialog.linkedWorktreesCount',
+  folderContains: 'deleteEntryDialog.folderContains',
+  nestedWorktrees: 'deleteEntryDialog.nestedWorktrees',
+  symlinkOnly: 'deleteEntryDialog.symlinkOnly',
+  trashFooter: 'deleteEntryDialog.trashFooter',
+  moveToTrash: 'deleteEntryDialog.moveToTrash',
+} as const;
 
 export function DeleteEntryDialog({
   node,
@@ -162,6 +118,7 @@ export function DeleteEntryDialog({
 
   return (
     <Modal
+      closeButtonProps={{ 'aria-label': t('common.close') }}
       opened={Boolean(node)}
       onClose={onClose}
       centered
@@ -199,8 +156,8 @@ export function DeleteEntryDialog({
               >
                 <Stack gap={3}>
                   {preflight.data.blockers.map((blocker) => (
-                    <Text key={blocker} size="xs">
-                      • {blocker}
+                    <Text key={blocker.kind} size="xs">
+                      • {worktreeNoticeText(blocker, t)}
                     </Text>
                   ))}
                 </Stack>
@@ -208,9 +165,10 @@ export function DeleteEntryDialog({
             ) : (
               <Alert color="teal" variant="light" title={t(messages.safeTitle)}>
                 <Text size="xs">
-                  {t(messages.safeBodyBefore)}
-                  <code> git worktree remove </code>
-                  {t(messages.safeBodyAfter)}
+                  <Trans
+                    id={messages.safeBody}
+                    values={{ command: <code>git worktree remove</code> }}
+                  />
                 </Text>
               </Alert>
             )}
@@ -218,8 +176,8 @@ export function DeleteEntryDialog({
               <Alert color="yellow" variant="light">
                 <Stack gap={2}>
                   {preflight.data.warnings.map((warning) => (
-                    <Text key={warning} size="xs">
-                      • {warning}
+                    <Text key={warning.kind} size="xs">
+                      • {worktreeNoticeText(warning, t)}
                     </Text>
                   ))}
                 </Stack>
@@ -269,8 +227,10 @@ export function DeleteEntryDialog({
       ) : (
         <Stack gap="sm">
           <Text size="sm">
-            {t(messages.moveToTrashPromptBefore)} <strong>{node.name}</strong>{' '}
-            {t(messages.moveToTrashPromptAfter)}
+            <Trans
+              id={messages.moveToTrashPrompt}
+              values={{ name: <strong>{node.name}</strong> }}
+            />
           </Text>
           <Text size="11px" ff="monospace" c="dimmed" style={{ wordBreak: 'break-all' }}>
             {node.path}
@@ -312,8 +272,10 @@ export function DeleteEntryDialog({
               </Text>
               {containsWorktrees && (
                 <Text size="xs" mt={4}>
-                  {t(messages.nestedWorktreesBefore)} <code>git worktree remove</code>
-                  {t(messages.nestedWorktreesAfter)}
+                  <Trans
+                    id={messages.nestedWorktrees}
+                    values={{ command: <code>git worktree remove</code> }}
+                  />
                 </Text>
               )}
             </Alert>

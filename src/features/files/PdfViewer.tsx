@@ -14,7 +14,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.min.mjs';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PdfPreview } from '@/lib/types';
-import type { LocalizedMessage } from '@/lib/i18n';
+import type { MessageId } from '@/lib/i18n';
 import { t, useI18n } from '@/lib/i18n';
 import { openFile } from '@/lib/actions';
 import { formatBytes } from '@/lib/format';
@@ -22,99 +22,30 @@ import { basename } from '@/lib/paths';
 import { APP_VIEWER_SCOPE } from '@/lib/viewer-theme';
 
 const messages = {
-  readingDocument: {
-    en: 'Reading document…',
-    'zh-CN': '正在读取文档…',
-  },
-  readErrorTitle: {
-    en: 'Could not read the PDF',
-    'zh-CN': '无法读取该 PDF',
-  },
-  tooLarge: {
-    en: 'This PDF is {size} — too large to preview inline.',
-    'zh-CN': '此 PDF 大小为 {size}，过大而无法内联预览。',
-  },
-  openWithDefault: {
-    en: 'Open with the default application',
-    'zh-CN': '使用默认应用程序打开',
-  },
-  openTooltip: {
-    en: 'Open with default application',
-    'zh-CN': '使用默认应用程序打开',
-  },
-  openAria: {
-    en: 'Open PDF',
-    'zh-CN': '打开 PDF',
-  },
-  pageCount: {
-    en: '{count} pages · {size}',
-    'zh-CN': '{count} 页 · {size}',
-  },
-  stageAria: {
-    en: 'PDF page viewport',
-    'zh-CN': 'PDF 页面视口',
-  },
-  renderErrorTitle: {
-    en: 'Could not render the PDF',
-    'zh-CN': '无法渲染该 PDF',
-  },
-  canvasAria: {
-    en: '{name} — page {number}',
-    'zh-CN': '{name} — 第 {number} 页',
-  },
-  pageRenderErrorTitle: {
-    en: 'Could not render this page',
-    'zh-CN': '无法渲染此页面',
-  },
-  previousTooltip: {
-    en: 'Previous page (PageUp)',
-    'zh-CN': '上一页（PageUp）',
-  },
-  previousAria: {
-    en: 'Previous page',
-    'zh-CN': '上一页',
-  },
-  pageLabelTooltip: {
-    en: 'Scroll at the page edge, or press PageUp / PageDown',
-    'zh-CN': '滚动到页面边缘，或按 PageUp / PageDown 键',
-  },
-  pageLabel: {
-    en: 'Page {current} / {total}',
-    'zh-CN': '第 {current} / {total} 页',
-  },
-  nextTooltip: {
-    en: 'Next page (PageDown)',
-    'zh-CN': '下一页（PageDown）',
-  },
-  nextAria: {
-    en: 'Next page',
-    'zh-CN': '下一页',
-  },
-  zoomOut: {
-    en: 'Zoom out',
-    'zh-CN': '缩小',
-  },
-  zoomIn: {
-    en: 'Zoom in',
-    'zh-CN': '放大',
-  },
-  fitToPane: {
-    en: 'Fit to the pane',
-    'zh-CN': '适应面板',
-  },
-  passwordProtected: {
-    en: 'This PDF is password protected. Open it with the system application to enter the password.',
-    'zh-CN': '此 PDF 受密码保护。请使用系统应用程序打开并输入密码。',
-  },
-  invalidPdf: {
-    en: 'This file is not a valid PDF.',
-    'zh-CN': '此文件不是有效的 PDF。',
-  },
-  missingPdf: {
-    en: 'The PDF could not be found.',
-    'zh-CN': '找不到该 PDF。',
-  },
-} satisfies Record<string, LocalizedMessage>;
+  readingDocument: 'pdfViewer.readingDocument',
+  readErrorTitle: 'pdfViewer.readErrorTitle',
+  tooLarge: 'pdfViewer.tooLarge',
+  openWithDefault: 'pdfViewer.openWithDefault',
+  openTooltip: 'pdfViewer.openTooltip',
+  openAria: 'pdfViewer.openAria',
+  pageCount: 'pdfViewer.pageCount',
+  stageAria: 'pdfViewer.stageAria',
+  renderErrorTitle: 'pdfViewer.renderErrorTitle',
+  canvasAria: 'pdfViewer.canvasAria',
+  pageRenderErrorTitle: 'pdfViewer.pageRenderErrorTitle',
+  previousTooltip: 'pdfViewer.previousTooltip',
+  previousAria: 'pdfViewer.previousAria',
+  pageLabelTooltip: 'pdfViewer.pageLabelTooltip',
+  pageLabel: 'pdfViewer.pageLabel',
+  nextTooltip: 'pdfViewer.nextTooltip',
+  nextAria: 'pdfViewer.nextAria',
+  zoomOut: 'pdfViewer.zoomOut',
+  zoomIn: 'pdfViewer.zoomIn',
+  fitToPane: 'pdfViewer.fitToPane',
+  passwordProtected: 'pdfViewer.passwordProtected',
+  invalidPdf: 'pdfViewer.invalidPdf',
+  missingPdf: 'pdfViewer.missingPdf',
+} satisfies Record<string, MessageId>;
 
 // The worker is a separate asset, so opening a PDF does not parse the
 // renderer on the main thread. The legacy build carries its own polyfills
@@ -219,7 +150,7 @@ export function PdfViewer({
   loading?: boolean;
   error?: string | null;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [documentError, setDocumentError] = useState<string | null>(null);
@@ -481,7 +412,7 @@ export function PdfViewer({
           <Text size="9.5px" c="dimmed" truncate>
             {numPages > 0
               ? t(messages.pageCount, {
-                  count: numPages.toLocaleString(),
+                  count: numPages.toLocaleString(locale),
                   size: formatBytes(preview.sizeBytes),
                 })
               : formatBytes(preview.sizeBytes)}

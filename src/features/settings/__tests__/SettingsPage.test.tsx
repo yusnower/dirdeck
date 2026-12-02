@@ -293,6 +293,23 @@ describe('the settings page', () => {
     fireEvent.click(language);
     // jsdom reports zero-sized anchors, so Mantine marks the portal dropdown
     // as hidden; the options are still there and clickable.
+    const languageList = document.getElementById(language.getAttribute('aria-controls')!);
+    expect(languageList).not.toBeNull();
+    expect(
+      within(languageList!)
+        .getAllByRole('option', { hidden: true })
+        .map((option) => option.textContent),
+    ).toEqual([
+      'English',
+      '简体中文',
+      '繁體中文',
+      '日本語',
+      'Deutsch',
+      'Français',
+      'Español',
+      '한국어',
+      'Português (BR)',
+    ]);
     fireEvent.click(await screen.findByRole('option', { name: '简体中文', hidden: true }));
 
     // The whole page follows the new locale at once.
@@ -306,6 +323,29 @@ describe('the settings page', () => {
     expect(screen.getByRole('button', { name: '复制诊断报告' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '清空' })).toBeInTheDocument();
   });
+
+  it.each([
+    ['繁體中文', 'zh-TW', '語言', '設定'],
+    ['日本語', 'ja', '言語', '設定'],
+    ['Deutsch', 'de', 'Sprache', 'Einstellungen'],
+    ['Français', 'fr', 'Langue', 'Paramètres'],
+    ['Español', 'es', 'Idioma', 'Configuración'],
+    ['한국어', 'ko', '언어', '설정'],
+    ['Português (BR)', 'pt-BR', 'Idioma', 'Configurações'],
+  ])(
+    'switches to %s immediately and remembers the choice',
+    async (label, locale, language, settings) => {
+      renderPage();
+
+      fireEvent.click(await screen.findByRole('combobox', { name: 'Language' }));
+      fireEvent.click(await screen.findByRole('option', { name: label, hidden: true }));
+
+      expect(screen.getByRole('combobox', { name: language })).toHaveValue(label);
+      expect(screen.getByText(settings)).toBeInTheDocument();
+      expect(document.documentElement.lang).toBe(locale);
+      expect(localStorage.getItem('dirdeck.locale')).toBe(locale);
+    },
+  );
 });
 
 describe('terminal input diagnostics', () => {

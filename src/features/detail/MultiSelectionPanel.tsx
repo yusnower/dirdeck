@@ -10,23 +10,17 @@ import { BatchDeleteDialog } from '@/features/tree/BatchDeleteDialog';
 import { ForceDeleteDialog } from '@/features/tree/ForceDeleteDialog';
 
 const messages = {
-  selection: { en: 'Selection', 'zh-CN': '选择' },
-  copySelectedPaths: { en: 'Copy selected paths', 'zh-CN': '复制所选路径' },
-  copiedPaths: { en: 'Copied paths', 'zh-CN': '已复制路径' },
-  clearSelection: { en: 'Clear selection', 'zh-CN': '清除选择' },
-  itemsSelected: { en: '{count} items selected', 'zh-CN': '已选择 {count} 项' },
-  selectionHint: {
-    en: 'Shift-click selects a range. ⌘/Ctrl-click toggles individual items.',
-    'zh-CN': 'Shift+单击选择一段范围，⌘/Ctrl+单击切换单个条目。',
-  },
-  copyPaths: { en: 'Copy paths', 'zh-CN': '复制路径' },
-  removeSelected: { en: 'Remove selected…', 'zh-CN': '移除所选…' },
-  forceDelete: { en: 'Force delete…', 'zh-CN': '强制删除…' },
-  showingFirst: {
-    en: 'Showing the first 200 of {count} items.',
-    'zh-CN': '仅显示前 200 项，共 {count} 项。',
-  },
-};
+  selection: 'multiSelectionPanel.selection',
+  copySelectedPaths: 'multiSelectionPanel.copySelectedPaths',
+  copiedPaths: 'multiSelectionPanel.copiedPaths',
+  clearSelection: 'multiSelectionPanel.clearSelection',
+  itemsSelected: 'multiSelectionPanel.itemsSelected',
+  selectionHint: 'multiSelectionPanel.selectionHint',
+  copyPaths: 'multiSelectionPanel.copyPaths',
+  removeSelected: 'multiSelectionPanel.removeSelected',
+  forceDelete: 'multiSelectionPanel.forceDelete',
+  showingFirst: 'multiSelectionPanel.showingFirst',
+} as const;
 
 export function MultiSelectionPanel({ paths }: { paths: string[] }) {
   const nodes = useAppStore((state) => state.nodes);

@@ -30,7 +30,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '@/stores/app-store';
 import { ipc } from '@/lib/ipc';
 import type { DirEntry, GitStatus } from '@/lib/types';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { dirname } from '@/lib/paths';
 import { uiScaleFromSize } from '@/lib/fonts';
 import { copyPath, copyText, openFile, openWithApp, revealPath } from '@/lib/actions';
@@ -46,53 +46,41 @@ import { ForceDeleteDialog } from './ForceDeleteDialog';
 import { PathActionDialog, type PathAction } from './PathActionDialog';
 
 const messages = {
-  collapse: { en: 'Collapse', 'zh-CN': '折叠' },
-  expand: { en: 'Expand', 'zh-CN': '展开' },
-  refresh: { en: 'Refresh', 'zh-CN': '刷新' },
-  itemsSelected: { en: '{count} items selected', 'zh-CN': '已选择 {count} 项' },
-  revealInFileManager: { en: 'Reveal in file manager', 'zh-CN': '在文件管理器中显示' },
-  copiedPaths: { en: 'Copied paths', 'zh-CN': '已复制路径' },
-  copyPath: { en: 'Copy path', 'zh-CN': '复制路径' },
-  copyPaths: { en: 'Copy paths', 'zh-CN': '复制所选路径' },
-  rename: { en: 'Rename…', 'zh-CN': '重命名…' },
-  duplicate: { en: 'Duplicate / Copy…', 'zh-CN': '创建副本 / 复制…' },
-  newFolder: { en: 'New folder…', 'zh-CN': '新建文件夹…' },
-  openTerminalParent: {
-    en: 'Open Terminal in Parent Folder',
-    'zh-CN': '在父文件夹中打开终端',
-  },
-  openTerminalHere: { en: 'Open Terminal Here', 'zh-CN': '在此处打开终端' },
-  openWith: { en: 'Open with', 'zh-CN': '打开方式' },
-  removeSelected: { en: 'Remove {count} selected…', 'zh-CN': '移除所选的 {count} 项…' },
-  forceDeleteSelected: {
-    en: 'Force delete {count} selected…',
-    'zh-CN': '强制删除所选的 {count} 项…',
-  },
-  removeWorktree: { en: 'Remove worktree…', 'zh-CN': '移除工作树…' },
-  moveToTrash: { en: 'Move to Trash…', 'zh-CN': '移到废纸篓…' },
-  forceDelete: { en: 'Force delete…', 'zh-CN': '强制删除…' },
-  scanningRoot: { en: 'Scanning the root directory…', 'zh-CN': '正在扫描根目录…' },
-  scanFailed: { en: 'Scan failed', 'zh-CN': '扫描失败' },
-  retry: { en: 'Retry', 'zh-CN': '重试' },
-  noMatchingPaths: { en: 'No matching paths', 'zh-CN': '没有匹配的路径' },
-  noMatchingPathsHint: {
-    en: 'Try a different search term or clear the active filter.',
-    'zh-CN': '试试其他搜索词，或清除当前筛选。',
-  },
-  clearSearchAndFilter: { en: 'Clear search and filter', 'zh-CN': '清除搜索和筛选' },
-  readingRoot: { en: 'Reading the root directory…', 'zh-CN': '正在读取根目录…' },
-  noSubdirectories: { en: 'No subdirectories', 'zh-CN': '没有子目录' },
-  noSubdirectoriesHint: {
-    en: 'This directory contains no visible folders. Ignored folders such as node_modules and target are hidden.',
-    'zh-CN': '此目录没有可见的文件夹。被忽略的文件夹（如 node_modules 和 target）已隐藏。',
-  },
-  selectRootToBegin: { en: 'Select a root directory to begin.', 'zh-CN': '请先选择一个根目录。' },
-  directoryTree: { en: 'Directory tree', 'zh-CN': '目录树' },
-  selectedBadge: { en: '{count} selected', 'zh-CN': '已选 {count} 项' },
-  matchedBadge: { en: '{count} matched', 'zh-CN': '匹配 {count} 项' },
-  rowsBadge: { en: '{count} rows', 'zh-CN': '{count} 行' },
-  collapseAll: { en: 'Collapse all', 'zh-CN': '全部折叠' },
-} satisfies Record<string, LocalizedMessage>;
+  collapse: 'treePanel.collapse',
+  expand: 'treePanel.expand',
+  refresh: 'treePanel.refresh',
+  itemsSelected: 'treePanel.itemsSelected',
+  revealInFileManager: 'treePanel.revealInFileManager',
+  copiedPaths: 'treePanel.copiedPaths',
+  copyPath: 'treePanel.copyPath',
+  copyPaths: 'treePanel.copyPaths',
+  rename: 'treePanel.rename',
+  duplicate: 'treePanel.duplicate',
+  newFolder: 'treePanel.newFolder',
+  openTerminalParent: 'treePanel.openTerminalParent',
+  openTerminalHere: 'treePanel.openTerminalHere',
+  openWith: 'treePanel.openWith',
+  removeSelected: 'treePanel.removeSelected',
+  forceDeleteSelected: 'treePanel.forceDeleteSelected',
+  removeWorktree: 'treePanel.removeWorktree',
+  moveToTrash: 'treePanel.moveToTrash',
+  forceDelete: 'treePanel.forceDelete',
+  scanningRoot: 'treePanel.scanningRoot',
+  scanFailed: 'treePanel.scanFailed',
+  retry: 'treePanel.retry',
+  noMatchingPaths: 'treePanel.noMatchingPaths',
+  noMatchingPathsHint: 'treePanel.noMatchingPathsHint',
+  clearSearchAndFilter: 'treePanel.clearSearchAndFilter',
+  readingRoot: 'treePanel.readingRoot',
+  noSubdirectories: 'treePanel.noSubdirectories',
+  noSubdirectoriesHint: 'treePanel.noSubdirectoriesHint',
+  selectRootToBegin: 'treePanel.selectRootToBegin',
+  directoryTree: 'treePanel.directoryTree',
+  selectedBadge: 'treePanel.selectedBadge',
+  matchedBadge: 'treePanel.matchedBadge',
+  rowsBadge: 'treePanel.rowsBadge',
+  collapseAll: 'treePanel.collapseAll',
+} satisfies Record<string, MessageId>;
 
 /** Stable identity so non-dirty filters never re-render on a status poll. */
 const EMPTY_STATUSES: Record<string, GitStatus> = {};

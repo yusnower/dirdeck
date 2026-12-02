@@ -1,9 +1,9 @@
 import { Center, Loader } from '@mantine/core';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 
 const messages = {
-  loading: { en: 'Loading', 'zh-CN': '正在加载' },
-} satisfies Record<string, LocalizedMessage>;
+  loading: 'lazyFallback.loading',
+} satisfies Record<string, MessageId>;
 
 /**
  * Placeholder shown while a lazily loaded panel is being fetched.

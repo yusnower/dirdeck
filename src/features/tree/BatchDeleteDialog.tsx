@@ -5,68 +5,31 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import type { DirEntry, GitOperation } from '@/lib/types';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { useI18n } from '@/lib/i18n';
+import { Trans, useI18n } from '@/lib/i18n';
 import { useAppStore } from '@/stores/app-store';
 import { KindIcon } from '@/components/KindIcon';
 import { collapseToTopLevel } from './tree-selection';
+import { worktreeNoticeText } from '@/features/worktrees/notices';
 
 const messages = {
-  someItemsFailed: {
-    en: 'Some items could not be removed',
-    'zh-CN': '部分项目无法移除',
-  },
-  selectedItemsRemoved: {
-    en: 'Selected items removed',
-    'zh-CN': '已移除选中项目',
-  },
-  removedFailedDetail: {
-    en: '{removed} removed; {failed} failed. {details}',
-    'zh-CN': '已移除 {removed} 项；{failed} 项失败。{details}',
-  },
-  oneItemRemoved: { en: '{count} item removed', 'zh-CN': '已移除 {count} 项' },
-  manyItemsRemoved: { en: '{count} items removed', 'zh-CN': '已移除 {count} 项' },
-  removeOneTitle: {
-    en: 'Remove {count} selected item?',
-    'zh-CN': '移除选中的 {count} 项？',
-  },
-  removeManyTitle: {
-    en: 'Remove {count} selected items?',
-    'zh-CN': '移除选中的 {count} 项？',
-  },
-  batchRemoveBefore: {
-    en: 'Linked worktrees are removed with',
-    'zh-CN': '链接的 worktree 将通过',
-  },
-  batchRemoveAfter: {
-    en: '. Other paths are moved to the system Trash. Directories containing worktrees remove those worktrees first. Only uncommitted changes block removal.',
-    'zh-CN':
-      ' 移除。其他路径将移入系统废纸篓。包含 worktree 的目录会先移除其中的 worktree。只有未提交的更改会阻止移除。',
-  },
-  checkingWorktrees: {
-    en: 'Checking selected worktrees…',
-    'zh-CN': '正在检查选中的 worktree…',
-  },
-  worktreesUncommittedTitle: {
-    en: 'Some selected worktrees have uncommitted changes',
-    'zh-CN': '部分选中的 worktree 存在未提交的更改',
-  },
-  notSafeToRemove: { en: 'not safe to remove', 'zh-CN': '无法安全移除' },
-  gitFailed: { en: 'Git failed', 'zh-CN': 'Git 操作失败' },
-  showingFirst: {
-    en: 'Showing the first 100 of {total} items.',
-    'zh-CN': '仅显示前 100 项（共 {total} 项）。',
-  },
-  irreversibleAfter: {
-    en: ' is irreversible and does not use the Trash. Unpushed branches are retained; locked worktrees are unlocked automatically.',
-    'zh-CN': ' 不可撤销，也不会移入废纸篓。未推送的分支会保留；已锁定的 worktree 会自动解锁。',
-  },
-  removingProgress: {
-    en: 'Removing {current} of {total}…',
-    'zh-CN': '正在移除第 {current} 项（共 {total} 项）…',
-  },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  removeCount: { en: 'Remove {count}', 'zh-CN': '移除 {count} 项' },
-};
+  someItemsFailed: 'batchDeleteDialog.someItemsFailed',
+  selectedItemsRemoved: 'batchDeleteDialog.selectedItemsRemoved',
+  removedFailedDetail: 'batchDeleteDialog.removedFailedDetail',
+  oneItemRemoved: 'batchDeleteDialog.oneItemRemoved',
+  manyItemsRemoved: 'batchDeleteDialog.manyItemsRemoved',
+  removeOneTitle: 'batchDeleteDialog.removeOneTitle',
+  removeManyTitle: 'batchDeleteDialog.removeManyTitle',
+  batchRemove: 'batchDeleteDialog.batchRemove',
+  checkingWorktrees: 'batchDeleteDialog.checkingWorktrees',
+  worktreesUncommittedTitle: 'batchDeleteDialog.worktreesUncommittedTitle',
+  notSafeToRemove: 'batchDeleteDialog.notSafeToRemove',
+  gitFailed: 'batchDeleteDialog.gitFailed',
+  showingFirst: 'batchDeleteDialog.showingFirst',
+  irreversible: 'batchDeleteDialog.irreversible',
+  removingProgress: 'batchDeleteDialog.removingProgress',
+  cancel: 'batchDeleteDialog.cancel',
+  removeCount: 'batchDeleteDialog.removeCount',
+} as const;
 
 export function BatchDeleteDialog({
   nodes,
@@ -110,7 +73,9 @@ export function BatchDeleteDialog({
     if (!node) return [];
     if (query.isError) return [`${node.name}: ${errorMessage(query.error)}`];
     if (query.data && !query.data.safeToRemove) {
-      return [`${node.name}: ${query.data.blockers.join(' · ') || t(messages.notSafeToRemove)}`];
+      return [
+        `${node.name}: ${query.data.blockers.map((notice) => worktreeNoticeText(notice, t)).join(' · ') || t(messages.notSafeToRemove)}`,
+      ];
     }
     return [];
   });
@@ -197,6 +162,7 @@ export function BatchDeleteDialog({
 
   return (
     <Modal
+      closeButtonProps={{ 'aria-label': t('common.close') }}
       opened
       onClose={running ? () => undefined : onClose}
       centered
@@ -209,8 +175,7 @@ export function BatchDeleteDialog({
     >
       <Stack gap="sm">
         <Text size="xs" c="dimmed">
-          {t(messages.batchRemoveBefore)} <code>git worktree remove</code>
-          {t(messages.batchRemoveAfter)}
+          <Trans id={messages.batchRemove} values={{ command: <code>git worktree remove</code> }} />
         </Text>
 
         {checking && (
@@ -250,7 +215,7 @@ export function BatchDeleteDialog({
                   </Text>
                   {node.kind === 'worktree' && (
                     <Badge size="xs" color="violet" variant="light" radius="sm">
-                      worktree
+                      {t('batchDeleteDialog.worktree')}
                     </Badge>
                   )}
                 </Group>
@@ -268,8 +233,10 @@ export function BatchDeleteDialog({
         )}
 
         <Text size="xs" c="orange.5">
-          <code>git worktree remove</code>
-          {t(messages.irreversibleAfter)}
+          <Trans
+            id={messages.irreversible}
+            values={{ command: <code>git worktree remove</code> }}
+          />
         </Text>
 
         {running && (

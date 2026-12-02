@@ -1,19 +1,19 @@
-import { getLocale, t, type LocalizedMessage } from './i18n';
+import { getLocale, translate, type Locale, type MessageId } from './i18n';
 import { basename, dirname } from './paths';
 import type { NodeKind } from './types';
 
-const kindMessages: Record<NodeKind, LocalizedMessage> = {
-  repository: { en: 'Repository', 'zh-CN': '仓库' },
-  worktree: { en: 'Linked worktree', 'zh-CN': '链接的工作树' },
-  submodule: { en: 'Submodule', 'zh-CN': '子模块' },
-  bare: { en: 'Bare repository', 'zh-CN': '裸仓库' },
-  broken: { en: 'Broken Git link', 'zh-CN': '损坏的 Git 链接' },
-  file: { en: 'File', 'zh-CN': '文件' },
-  directory: { en: 'Directory', 'zh-CN': '目录' },
+const kindMessages: Record<NodeKind, MessageId> = {
+  repository: 'format.repository',
+  worktree: 'format.worktree',
+  submodule: 'format.submodule',
+  bare: 'format.bare',
+  broken: 'format.broken',
+  file: 'format.file',
+  directory: 'format.directory',
 };
 
-export function kindLabel(kind: NodeKind): string {
-  return t(kindMessages[kind] ?? kindMessages.directory);
+export function kindLabel(kind: NodeKind, locale = getLocale()): string {
+  return translate(locale, kindMessages[kind] ?? kindMessages.directory);
 }
 
 export function kindColor(kind: NodeKind): string {
@@ -45,34 +45,28 @@ export function repoNameFromCommon(commonDir?: string | null): string {
   return name;
 }
 
-export function formatTimestamp(seconds: number): string {
+export function formatTimestamp(seconds: number, locale = getLocale()): string {
   if (!seconds) return '—';
-  return new Date(seconds * 1000).toLocaleString(getLocale());
+  return new Date(seconds * 1000).toLocaleString(locale);
 }
 
-export function formatRelative(seconds: number): string {
+export function formatRelative(seconds: number, locale: Locale = getLocale()): string {
   if (!seconds) return '—';
   const diff = Math.max(0, Date.now() / 1000 - seconds);
-  if (diff < 60) return t({ en: 'just now', 'zh-CN': '刚刚' });
+  if (diff < 60) return translate(locale, 'format.justNow');
   if (diff < 3600) {
-    return t({ en: '{count}m ago', 'zh-CN': '{count} 分钟前' }, { count: Math.floor(diff / 60) });
+    return translate(locale, 'format.mAgo', { count: Math.floor(diff / 60) });
   }
   if (diff < 86400) {
-    return t({ en: '{count}h ago', 'zh-CN': '{count} 小时前' }, { count: Math.floor(diff / 3600) });
+    return translate(locale, 'format.hAgo', { count: Math.floor(diff / 3600) });
   }
   if (diff < 86400 * 30) {
-    return t({ en: '{count}d ago', 'zh-CN': '{count} 天前' }, { count: Math.floor(diff / 86400) });
+    return translate(locale, 'format.dAgo', { count: Math.floor(diff / 86400) });
   }
   if (diff < 86400 * 365) {
-    return t(
-      { en: '{count}mo ago', 'zh-CN': '{count} 个月前' },
-      { count: Math.floor(diff / (86400 * 30)) },
-    );
+    return translate(locale, 'format.moAgo', { count: Math.floor(diff / (86400 * 30)) });
   }
-  return t(
-    { en: '{count}y ago', 'zh-CN': '{count} 年前' },
-    { count: Math.floor(diff / (86400 * 365)) },
-  );
+  return translate(locale, 'format.yAgo', { count: Math.floor(diff / (86400 * 365)) });
 }
 
 export function formatDuration(ms: number): string {

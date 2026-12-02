@@ -2,28 +2,28 @@ import { Badge, Box, Group, Text, Tooltip } from '@mantine/core';
 import { IconGitFork, IconGitBranch, IconLock } from '@tabler/icons-react';
 import type { GitStatus, GitSummary } from '@/lib/types';
 import { shortHash } from '@/lib/format';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 
 const messages = {
-  unbornLabel: { en: 'unborn', 'zh-CN': '无提交' },
-  detachedLabel: { en: 'detached @ {hash}', 'zh-CN': '分离 @ {hash}' },
-  onBranchTooltip: { en: 'On branch {branch}', 'zh-CN': '当前分支 {branch}' },
-  detachedTooltip: { en: 'Detached HEAD at {hash}', 'zh-CN': '分离 HEAD 位于 {hash}' },
-  unknownHash: { en: 'unknown', 'zh-CN': '未知' },
-  noCommitsTooltip: { en: 'Repository has no commits yet', 'zh-CN': '仓库还没有提交' },
-  stagedCount: { en: '{count} staged', 'zh-CN': '{count} 已暂存' },
-  unstagedCount: { en: '{count} unstaged', 'zh-CN': '{count} 未暂存' },
-  untrackedCount: { en: '{count} untracked', 'zh-CN': '{count} 未跟踪' },
-  conflictsCount: { en: '{count} conflicts', 'zh-CN': '{count} 冲突' },
-  uncommittedTooltip: { en: 'Uncommitted changes — {detail}', 'zh-CN': '未提交的改动 — {detail}' },
-  worktreeDirty: { en: 'working tree dirty', 'zh-CN': '工作区有改动' },
-  uncommittedAria: { en: 'Uncommitted changes', 'zh-CN': '未提交的改动' },
-  aheadTooltip: { en: '{count} commits ahead of upstream', 'zh-CN': '领先上游 {count} 个提交' },
-  behindTooltip: { en: '{count} commits behind upstream', 'zh-CN': '落后上游 {count} 个提交' },
-  linkedWorktreeSingular: { en: '{count} linked worktree', 'zh-CN': '{count} 个 linked worktree' },
-  linkedWorktreePlural: { en: '{count} linked worktrees', 'zh-CN': '{count} 个 linked worktree' },
-  lockedWorktree: { en: 'Locked worktree', 'zh-CN': '已锁定的 worktree' },
-} satisfies Record<string, LocalizedMessage>;
+  unbornLabel: 'badges.unbornLabel',
+  detachedLabel: 'badges.detachedLabel',
+  onBranchTooltip: 'badges.onBranchTooltip',
+  detachedTooltip: 'badges.detachedTooltip',
+  unknownHash: 'badges.unknownHash',
+  noCommitsTooltip: 'badges.noCommitsTooltip',
+  stagedCount: 'badges.stagedCount',
+  unstagedCount: 'badges.unstagedCount',
+  untrackedCount: 'badges.untrackedCount',
+  conflictsCount: 'badges.conflictsCount',
+  uncommittedTooltip: 'badges.uncommittedTooltip',
+  worktreeDirty: 'badges.worktreeDirty',
+  uncommittedAria: 'badges.uncommittedAria',
+  aheadTooltip: 'badges.aheadTooltip',
+  behindTooltip: 'badges.behindTooltip',
+  linkedWorktreeSingular: 'badges.linkedWorktreeSingular',
+  linkedWorktreePlural: 'badges.linkedWorktreePlural',
+  lockedWorktree: 'badges.lockedWorktree',
+} satisfies Record<string, MessageId>;
 
 export function BranchBadge({
   git,

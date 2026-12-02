@@ -2,30 +2,30 @@ import { ActionIcon, Button, Group, Select, TextInput, Tooltip } from '@mantine/
 import { open } from '@tauri-apps/plugin-dialog';
 import { IconFolderOpen, IconPlus, IconTrash, IconX } from '@tabler/icons-react';
 import { OpenWithIcon } from '@/components/OpenWithIcon';
-import { useI18n, type LocalizedMessage } from '@/lib/i18n';
+import { useI18n, type MessageId } from '@/lib/i18n';
 import { ipc } from '@/lib/ipc';
 import { reportError } from '@/lib/notify';
 import type { OpenWithApp } from '@/lib/types';
 
 const M = {
-  title: { en: 'Open with', 'zh-CN': '打开方式' },
-  add: { en: 'Add application', 'zh-CN': '添加应用' },
-  choose: { en: 'Choose an application', 'zh-CN': '选择应用程序' },
-  application: { en: 'Application', 'zh-CN': '应用程序' },
-  icon: { en: 'Choose icon for {name}', 'zh-CN': '选择 {name} 的图标' },
-  clearIcon: { en: 'Clear icon for {name}', 'zh-CN': '清除 {name} 的图标' },
-  name: { en: 'Name for {name}', 'zh-CN': '{name} 的显示名称' },
-  replace: { en: 'Change program for {name}', 'zh-CN': '更换 {name} 的程序' },
-  remove: { en: 'Remove {name}', 'zh-CN': '移除 {name}' },
-  command: { en: 'Command for {name}', 'zh-CN': '{name} 的启动命令' },
-  formats: { en: 'File extensions for {name}', 'zh-CN': '{name} 的文件扩展名' },
-  targets: { en: 'Available for {name}', 'zh-CN': '{name} 可用于' },
-  both: { en: 'Files and folders', 'zh-CN': '文件和文件夹' },
-  files: { en: 'Files only', 'zh-CN': '仅文件' },
-  folders: { en: 'Folders only', 'zh-CN': '仅文件夹' },
-  empty: { en: 'No applications added.', 'zh-CN': '尚未添加应用。' },
-  error: { en: 'Could not update the shortcut', 'zh-CN': '无法更新打开方式' },
-} satisfies Record<string, LocalizedMessage>;
+  title: 'openWithSettings.title',
+  add: 'openWithSettings.add',
+  choose: 'openWithSettings.choose',
+  application: 'openWithSettings.application',
+  icon: 'openWithSettings.icon',
+  clearIcon: 'openWithSettings.clearIcon',
+  name: 'openWithSettings.name',
+  replace: 'openWithSettings.replace',
+  remove: 'openWithSettings.remove',
+  command: 'openWithSettings.command',
+  formats: 'openWithSettings.formats',
+  targets: 'openWithSettings.targets',
+  both: 'openWithSettings.both',
+  files: 'openWithSettings.files',
+  folders: 'openWithSettings.folders',
+  empty: 'openWithSettings.empty',
+  error: 'openWithSettings.error',
+} satisfies Record<string, MessageId>;
 
 export function OpenWithSettings({
   apps,

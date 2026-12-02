@@ -31,93 +31,69 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { useI18n } from '@/lib/i18n';
+import { Trans, useI18n } from '@/lib/i18n';
 import { errorMessage, ipc } from '@/lib/ipc';
 import type { RepoFamily, WorktreeInfo } from '@/lib/types';
 import { copyPath, revealPath } from '@/lib/actions';
 import { useAppStore } from '@/stores/app-store';
 import { BranchBadge, DirtyDot } from '@/components/Badges';
 import { useGitOperation } from '@/features/git/useGitOperation';
+import { worktreeNoticeText } from './notices';
 
 const messages = {
-  badgeMain: { en: 'main', 'zh-CN': '主' },
-  badgeLinked: { en: 'linked', 'zh-CN': '链接' },
-  badgeExternal: { en: 'external', 'zh-CN': '外部' },
-  badgePrunable: { en: 'prunable', 'zh-CN': '待清理' },
-  outsideScanRootTooltip: { en: 'Outside the scan root', 'zh-CN': '位于扫描根目录之外' },
-  prunableTooltip: {
-    en: 'The directory is missing. Prune the metadata.',
-    'zh-CN': '目录已丢失。请清理其元数据。',
-  },
-  worktreeActionsAria: { en: 'Worktree actions', 'zh-CN': '工作树操作' },
-  reveal: { en: 'Reveal', 'zh-CN': '在文件管理器中显示' },
-  copyPath: { en: 'Copy path', 'zh-CN': '复制路径' },
-  unlockWorktree: { en: 'Unlock worktree', 'zh-CN': '解锁工作树' },
-  lockWorktree: { en: 'Lock worktree', 'zh-CN': '锁定工作树' },
-  repairMetadata: { en: 'Repair metadata', 'zh-CN': '修复元数据' },
-  removeWorktreeEllipsis: { en: 'Remove worktree…', 'zh-CN': '移除工作树…' },
-  pruneStaleMetadata: { en: 'Prune stale metadata', 'zh-CN': '清理过期元数据' },
-  worktrees: { en: 'Worktrees', 'zh-CN': '工作树' },
-  mainPlusLinked: { en: 'main + {count} linked', 'zh-CN': '主 + {count} 个链接' },
-  linkedCount: { en: '{count} linked', 'zh-CN': '{count} 个链接' },
-  pruneStaleMetadataTooltip: { en: 'Prune stale metadata', 'zh-CN': '清理过期元数据' },
-  pruneStaleWorktreesAria: { en: 'Prune stale worktrees', 'zh-CN': '清理过期工作树' },
-  newWorktreeTooltip: { en: 'New worktree', 'zh-CN': '新建工作树' },
-  createWorktreeAria: { en: 'Create worktree', 'zh-CN': '新建工作树' },
-  noWorktreesRegistered: {
-    en: 'No worktrees are registered for this repository.',
-    'zh-CN': '该仓库尚未注册任何工作树。',
-  },
-  newWorktreeTitle: { en: 'New worktree', 'zh-CN': '新建工作树' },
-  repositoryLabel: { en: 'Repository: ', 'zh-CN': '仓库：' },
-  newBranch: { en: 'New branch', 'zh-CN': '新分支' },
-  existingBranch: { en: 'Existing branch', 'zh-CN': '已有分支' },
-  branchName: { en: 'Branch name', 'zh-CN': '分支名称' },
-  baseRevision: { en: 'Base revision', 'zh-CN': '基准修订' },
-  baseRevisionHint: { en: 'Leave empty to start from HEAD.', 'zh-CN': '留空则从 HEAD 开始。' },
-  branch: { en: 'Branch', 'zh-CN': '分支' },
-  chooseBranch: { en: 'Choose a branch', 'zh-CN': '选择分支' },
-  noLocalBranches: { en: 'No local branches', 'zh-CN': '没有本地分支' },
-  destinationFolder: { en: 'Destination folder', 'zh-CN': '目标文件夹' },
-  destinationHint: {
-    en: 'Must be inside a registered root.',
-    'zh-CN': '必须位于已注册的根目录内。',
-  },
-  browse: { en: 'Browse…', 'zh-CN': '浏览…' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  createWorktree: { en: 'Create worktree', 'zh-CN': '创建工作树' },
-  removeWorktreeTitle: { en: 'Remove worktree', 'zh-CN': '移除工作树' },
-  checkingPreflight: {
-    en: 'Checking for uncommitted and unpushed work…',
-    'zh-CN': '正在检查未提交和未推送的改动…',
-  },
-  couldNotInspect: { en: 'Could not inspect worktree', 'zh-CN': '无法检查工作树' },
-  lockedBadge: { en: 'locked', 'zh-CN': '已锁定' },
-  unpushedCount: { en: '{count} unpushed', 'zh-CN': '{count} 个未推送' },
-  untrackedCount: { en: '{count} untracked', 'zh-CN': '{count} 个未跟踪' },
-  notSafeToRemove: { en: 'Worktree is not safe to remove', 'zh-CN': '该工作树无法安全移除' },
-  safeToRemove: { en: 'Safe to remove', 'zh-CN': '可以安全移除' },
-  safeToRemoveLead: {
-    en: 'The worktree has no uncommitted changes. It will be removed with',
-    'zh-CN': '该工作树没有未提交的改动。将使用',
-  },
-  safeToRemoveTail: {
-    en: '; the working tree and its administrative metadata are removed together. This is not a Trash operation.',
-    'zh-CN': '将其移除；工作树及其管理元数据会一并删除。此操作不会移入废纸篓。',
-  },
-  unlock: { en: 'Unlock', 'zh-CN': '解锁' },
-  removeWorktree: { en: 'Remove worktree', 'zh-CN': '移除工作树' },
-  pruneConfirmTitle: { en: 'Prune stale worktrees?', 'zh-CN': '清理过期工作树？' },
-  pruneConfirmBody: {
-    en: 'Git will remove metadata for worktrees whose directories no longer exist. This cannot be undone.',
-    'zh-CN': 'Git 将移除目录已不存在的工作树的元数据。此操作无法撤销。',
-  },
-  prune: { en: 'Prune', 'zh-CN': '清理' },
-  pickDestinationTitle: {
-    en: 'Choose an empty folder for the new worktree',
-    'zh-CN': '为新工作树选择一个空文件夹',
-  },
-};
+  badgeMain: 'worktreeSection.badgeMain',
+  badgeLinked: 'worktreeSection.badgeLinked',
+  badgeExternal: 'worktreeSection.badgeExternal',
+  badgePrunable: 'worktreeSection.badgePrunable',
+  outsideScanRootTooltip: 'worktreeSection.outsideScanRootTooltip',
+  prunableTooltip: 'worktreeSection.prunableTooltip',
+  worktreeActionsAria: 'worktreeSection.worktreeActionsAria',
+  reveal: 'worktreeSection.reveal',
+  copyPath: 'worktreeSection.copyPath',
+  unlockWorktree: 'worktreeSection.unlockWorktree',
+  lockWorktree: 'worktreeSection.lockWorktree',
+  repairMetadata: 'worktreeSection.repairMetadata',
+  removeWorktreeEllipsis: 'worktreeSection.removeWorktreeEllipsis',
+  pruneStaleMetadata: 'worktreeSection.pruneStaleMetadata',
+  worktrees: 'worktreeSection.worktrees',
+  mainPlusLinked: 'worktreeSection.mainPlusLinked',
+  linkedCount: 'worktreeSection.linkedCount',
+  pruneStaleMetadataTooltip: 'worktreeSection.pruneStaleMetadataTooltip',
+  pruneStaleWorktreesAria: 'worktreeSection.pruneStaleWorktreesAria',
+  newWorktreeTooltip: 'worktreeSection.newWorktreeTooltip',
+  createWorktreeAria: 'worktreeSection.createWorktreeAria',
+  noWorktreesRegistered: 'worktreeSection.noWorktreesRegistered',
+  newWorktreeTitle: 'worktreeSection.newWorktreeTitle',
+  repositoryLabel: 'worktreeSection.repositoryLabel',
+  newBranch: 'worktreeSection.newBranch',
+  existingBranch: 'worktreeSection.existingBranch',
+  branchName: 'worktreeSection.branchName',
+  baseRevision: 'worktreeSection.baseRevision',
+  baseRevisionHint: 'worktreeSection.baseRevisionHint',
+  branch: 'worktreeSection.branch',
+  chooseBranch: 'worktreeSection.chooseBranch',
+  noLocalBranches: 'worktreeSection.noLocalBranches',
+  destinationFolder: 'worktreeSection.destinationFolder',
+  destinationHint: 'worktreeSection.destinationHint',
+  browse: 'worktreeSection.browse',
+  cancel: 'worktreeSection.cancel',
+  createWorktree: 'worktreeSection.createWorktree',
+  removeWorktreeTitle: 'worktreeSection.removeWorktreeTitle',
+  checkingPreflight: 'worktreeSection.checkingPreflight',
+  couldNotInspect: 'worktreeSection.couldNotInspect',
+  lockedBadge: 'worktreeSection.lockedBadge',
+  unpushedCount: 'worktreeSection.unpushedCount',
+  untrackedCount: 'worktreeSection.untrackedCount',
+  notSafeToRemove: 'worktreeSection.notSafeToRemove',
+  safeToRemove: 'worktreeSection.safeToRemove',
+  safeToRemoveBody: 'worktreeSection.safeToRemoveBody',
+  unlock: 'worktreeSection.unlock',
+  removeWorktree: 'worktreeSection.removeWorktree',
+  pruneConfirmTitle: 'worktreeSection.pruneConfirmTitle',
+  pruneConfirmBody: 'worktreeSection.pruneConfirmBody',
+  prune: 'worktreeSection.prune',
+  pickDestinationTitle: 'worktreeSection.pickDestinationTitle',
+} as const;
 
 function WorktreeRow({
   worktree,
@@ -443,6 +419,7 @@ export function WorktreeSection({ family }: { family: RepoFamily }) {
       </div>
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={createOpen}
         onClose={() => setCreateOpen(false)}
         title={t(messages.newWorktreeTitle)}
@@ -526,6 +503,7 @@ export function WorktreeSection({ family }: { family: RepoFamily }) {
       </Modal>
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={Boolean(removeTarget)}
         onClose={() => setRemoveTarget(null)}
         title={t(messages.removeWorktreeTitle)}
@@ -590,8 +568,8 @@ export function WorktreeSection({ family }: { family: RepoFamily }) {
               >
                 <Stack gap={3}>
                   {preflight.blockers.map((blocker) => (
-                    <Text key={blocker} size="xs">
-                      • {blocker}
+                    <Text key={blocker.kind} size="xs">
+                      • {worktreeNoticeText(blocker, t)}
                     </Text>
                   ))}
                 </Stack>
@@ -599,9 +577,10 @@ export function WorktreeSection({ family }: { family: RepoFamily }) {
             ) : (
               <Alert color="teal" variant="light" title={t(messages.safeToRemove)}>
                 <Text size="xs">
-                  {t(messages.safeToRemoveLead)}
-                  <code> git worktree remove </code>
-                  {t(messages.safeToRemoveTail)}
+                  <Trans
+                    id={messages.safeToRemoveBody}
+                    values={{ command: <code>git worktree remove</code> }}
+                  />
                 </Text>
               </Alert>
             )}
@@ -609,8 +588,8 @@ export function WorktreeSection({ family }: { family: RepoFamily }) {
               <Alert color="yellow" variant="light">
                 <Stack gap={2}>
                   {preflight.warnings.map((warning) => (
-                    <Text key={warning} size="xs">
-                      • {warning}
+                    <Text key={warning.kind} size="xs">
+                      • {worktreeNoticeText(warning, t)}
                     </Text>
                   ))}
                 </Stack>

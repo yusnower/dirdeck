@@ -1,14 +1,14 @@
 import { ipc } from '@/lib/ipc';
-import { t, type LocalizedMessage } from '@/lib/i18n';
+import { t, type MessageId } from '@/lib/i18n';
 import { reportError } from '@/lib/notify';
 import { clearActiveRootId, readActiveRootId, writeActiveRootId } from '@/stores/persistence';
 import type { RootSlice, SliceCreator } from './types';
 
-const messages: Record<string, LocalizedMessage> = {
-  initFailed: { en: 'Could not initialize DirDeck', 'zh-CN': '无法初始化 DirDeck' },
-  addFailed: { en: 'Could not add root', 'zh-CN': '无法添加根目录' },
-  removeFailed: { en: 'Could not remove root', 'zh-CN': '无法移除根目录' },
-  renameFailed: { en: 'Could not rename root', 'zh-CN': '无法重命名根目录' },
+const messages: Record<string, MessageId> = {
+  initFailed: 'rootSlice.initFailed',
+  addFailed: 'rootSlice.addFailed',
+  removeFailed: 'rootSlice.removeFailed',
+  renameFailed: 'rootSlice.renameFailed',
 };
 
 export const createRootSlice: SliceCreator<RootSlice> = (set, get) => ({

@@ -1,7 +1,7 @@
 {
   "name": "dirdeck",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "DirDeck — directory, Git topology, worktree and Git viewer workbench",
   "license": "MIT",
@@ -35,8 +35,8 @@
     "coverage": "vitest run --coverage",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{ts,js}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{ts,js}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{ts,js}\" \"src/lib/locales/*.json\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{ts,js}\" \"src/lib/locales/*.json\"",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build"
   },
   "dependencies": {

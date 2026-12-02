@@ -25,37 +25,36 @@ import {
 } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { useI18n } from '@/lib/i18n';
+import { Trans, useI18n } from '@/lib/i18n';
 import { formatRelative } from '@/lib/format';
 import { useGitOperation } from './useGitOperation';
 
 const messages = {
-  headerStashes: { en: 'Stashes', 'zh-CN': '贮藏' },
-  tooltipRefreshStashes: { en: 'Refresh stashes', 'zh-CN': '刷新贮藏' },
-  ariaRefreshStashes: { en: 'Refresh stashes', 'zh-CN': '刷新贮藏' },
-  tooltipStashChanges: { en: 'Stash changes', 'zh-CN': '贮藏更改' },
-  ariaStashChanges: { en: 'Stash changes', 'zh-CN': '贮藏更改' },
-  errorLoadStashes: { en: 'Could not load stashes', 'zh-CN': '无法加载贮藏' },
-  emptyNoStashes: { en: 'No stashes', 'zh-CN': '没有贮藏' },
-  buttonStashCurrent: { en: 'Stash current changes', 'zh-CN': '贮藏当前更改' },
-  buttonApply: { en: 'Apply', 'zh-CN': '应用' },
-  buttonPop: { en: 'Pop', 'zh-CN': '弹出' },
-  tooltipDropStash: { en: 'Drop stash', 'zh-CN': '丢弃贮藏' },
-  ariaDropStash: { en: 'Drop stash', 'zh-CN': '丢弃贮藏' },
-  titleDropStash: { en: 'Drop stash?', 'zh-CN': '丢弃贮藏？' },
-  dropLead: { en: 'Drop', 'zh-CN': '丢弃' },
-  dropTrail: { en: '? This cannot be undone.', 'zh-CN': '？此操作无法撤销。' },
-  confirmDrop: { en: 'Drop', 'zh-CN': '丢弃' },
-  cancel: { en: 'Cancel', 'zh-CN': '取消' },
-  modalStashChanges: { en: 'Stash changes', 'zh-CN': '贮藏更改' },
-  labelMessage: { en: 'Message (optional)', 'zh-CN': '信息（可选）' },
-  placeholderWip: { en: 'WIP: describe the work', 'zh-CN': '进行中：描述本次工作' },
-  includeUntracked: { en: 'Include untracked files', 'zh-CN': '包含未跟踪文件' },
-  buttonStash: { en: 'Stash', 'zh-CN': '贮藏' },
-};
+  headerStashes: 'stashTab.headerStashes',
+  tooltipRefreshStashes: 'stashTab.tooltipRefreshStashes',
+  ariaRefreshStashes: 'stashTab.ariaRefreshStashes',
+  tooltipStashChanges: 'stashTab.tooltipStashChanges',
+  ariaStashChanges: 'stashTab.ariaStashChanges',
+  errorLoadStashes: 'stashTab.errorLoadStashes',
+  emptyNoStashes: 'stashTab.emptyNoStashes',
+  buttonStashCurrent: 'stashTab.buttonStashCurrent',
+  buttonApply: 'stashTab.buttonApply',
+  buttonPop: 'stashTab.buttonPop',
+  tooltipDropStash: 'stashTab.tooltipDropStash',
+  ariaDropStash: 'stashTab.ariaDropStash',
+  titleDropStash: 'stashTab.titleDropStash',
+  dropPrompt: 'stashTab.dropPrompt',
+  confirmDrop: 'stashTab.confirmDrop',
+  cancel: 'stashTab.cancel',
+  modalStashChanges: 'stashTab.modalStashChanges',
+  labelMessage: 'stashTab.labelMessage',
+  placeholderWip: 'stashTab.placeholderWip',
+  includeUntracked: 'stashTab.includeUntracked',
+  buttonStash: 'stashTab.buttonStash',
+} as const;
 
 export function StashTab({ repo }: { repo: string }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [pushModal, setPushModal] = useState(false);
   const [message, setMessage] = useState('');
   const [includeUntracked, setIncludeUntracked] = useState(true);
@@ -92,8 +91,7 @@ export function StashTab({ repo }: { repo: string }) {
       centered: true,
       children: (
         <Text size="sm">
-          {t(messages.dropLead)} <strong>{name}</strong>
-          {t(messages.dropTrail)}
+          <Trans id={messages.dropPrompt} values={{ name: <strong>{name}</strong> }} />
         </Text>
       ),
       labels: { confirm: t(messages.confirmDrop), cancel: t(messages.cancel) },
@@ -191,7 +189,7 @@ export function StashTab({ repo }: { repo: string }) {
                       </Text>
                     )}
                     <Text size="9px" c="dimmed">
-                      {formatRelative(stash.timestamp)}
+                      {formatRelative(stash.timestamp, locale)}
                     </Text>
                   </Group>
                 </div>
@@ -241,6 +239,7 @@ export function StashTab({ repo }: { repo: string }) {
       )}
 
       <Modal
+        closeButtonProps={{ 'aria-label': t('common.close') }}
         opened={pushModal}
         onClose={() => setPushModal(false)}
         title={t(messages.modalStashChanges)}
