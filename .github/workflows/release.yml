@@ -26,21 +26,11 @@ jobs:
       matrix:
         include:
           - platform: macOS-universal
-            runner: macos-latest
+            runner: macos-15-intel
             args: --target universal-apple-darwin --bundles dmg
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             signing_identity: '-'
             files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - platform: Windows-x64
-            runner: windows-latest
-            args: --bundles nsis --no-sign
-            files: src-tauri/target/release/bundle/nsis/*-setup.exe
-          - platform: Linux-x64
-            runner: ubuntu-22.04
-            args: --bundles appimage,deb
-            files: |
-              src-tauri/target/release/bundle/appimage/*.AppImage
-              src-tauri/target/release/bundle/deb/*.deb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
