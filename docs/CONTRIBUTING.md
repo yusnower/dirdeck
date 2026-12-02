@@ -6,7 +6,7 @@
 
 | 工具 | 最低版本 | 说明 |
 |---|---|---|
-| Node.js | `^20.19.0` 或 `>=22.12.0` | Vite 7 强制要求此版本 |
+| Node.js | `>=22.12.0` | Vite 8 和 Vitest 5 的开发环境要求 |
 | pnpm | 10.x | `corepack enable` 会从 `package.json` 中读取锁定的版本 |
 | Rust | 1.92 | `rust-toolchain.toml` 跟踪 stable，最低版本由 `src-tauri/Cargo.toml` 声明 |
 | Git | 2.30（推荐 2.40+） | `scripts/create-fixtures.sh` 需要 2.38.1+ |

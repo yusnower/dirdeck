@@ -9,8 +9,8 @@ import path from 'node:path';
  * hundreds of `?url` imports. The directory is generated and gitignored.
  */
 function pdfjsAssets(): Plugin {
-  const source = path.resolve(__dirname, 'node_modules/pdfjs-dist');
-  const target = path.resolve(__dirname, 'public/pdfjs');
+  const source = path.resolve(import.meta.dirname, 'node_modules/pdfjs-dist');
+  const target = path.resolve(import.meta.dirname, 'public/pdfjs');
   const copy = () => {
     if (!existsSync(source)) return;
     for (const directory of ['cmaps', 'standard_fonts']) {
@@ -35,7 +35,7 @@ export default defineConfig({
   plugins: [react(), pdfjsAssets()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   clearScreen: false,
@@ -50,29 +50,20 @@ export default defineConfig({
   envPrefix: ['VITE_', 'TAURI_'],
   build: {
     target: 'safari15',
-    minify: 'esbuild',
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         // Split the long-lived vendor code out of the app chunk. Without this
         // the whole UI ships as one bundle that has to be parsed before the
         // window is interactive.
-        manualChunks: {
-          mantine: [
-            '@mantine/core',
-            '@mantine/hooks',
-            '@mantine/modals',
-            '@mantine/notifications',
-            '@mantine/spotlight',
+        codeSplitting: {
+          groups: [
+            { name: 'mantine', test: /\/node_modules\/@mantine\// },
+            { name: 'tanstack', test: /\/node_modules\/@tanstack\/(react-query|react-virtual)\// },
+            { name: 'icons', test: /\/node_modules\/@tabler\/icons-react\// },
+            // Keep PDF.js separate from the initial workspace bundle.
+            { name: 'pdfjs', test: /\/pdfjs-dist\/legacy\/build\/pdf\.min\.mjs$/ },
           ],
-          tanstack: ['@tanstack/react-query', '@tanstack/react-virtual'],
-          // The icon package ships thousands of modules; keeping it in its own
-          // chunk keeps the app code readable in the build output.
-          icons: ['@tabler/icons-react'],
-          // PDF.js is only fetched when a PDF is selected; a dedicated chunk
-          // keeps it out of the document-preview chunk and makes the cost
-          // visible in the build output.
-          pdfjs: ['pdfjs-dist/legacy/build/pdf.min.mjs'],
         },
       },
     },
