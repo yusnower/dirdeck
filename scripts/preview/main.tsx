@@ -30,23 +30,25 @@ const THEMES: Record<string, { id: string; name: string; file: string }> = {
   'solarized-dark': { id: 'solarized-dark', name: 'Solarized Dark', file: 'solarized_dark.json' },
 };
 
+const themeSources = import.meta.glob<string>('../../src-tauri/themes/**/*.json', {
+  eager: true,
+  import: 'default',
+  query: '?raw',
+});
+
 const params = new URLSearchParams(window.location.search);
 const wanted = params.get('theme') ?? 'dark-plus';
-// A theme that is not one of the shipped ones is loaded by its file name, the
-// way a theme of the user is.
-const entry = THEMES[wanted] ?? {
-  id: wanted,
-  name: wanted,
-  file: `${wanted}.json`,
-};
+// The query parameter can select a theme alias or a bundled file by name.
+const entry = Object.hasOwn(THEMES, wanted)
+  ? THEMES[wanted]
+  : { id: wanted, name: wanted, file: `${wanted}.json` };
 /** The size of the code, in pixels. */
 const size = Number.parseInt(params.get('size') ?? '13', 10) || 13;
 
-/** The theme files of the app, fetched from the preview. */
+/** Look up bundled files for both the selected theme and its includes. */
 async function readThemeFile(fileName: string): Promise<string | null> {
-  const response = await fetch(`/themes/${fileName}`);
-  if (!response.ok) return null;
-  return response.text();
+  const key = `../../src-tauri/themes/${fileName}`;
+  return Object.hasOwn(themeSources, key) ? themeSources[key] : null;
 }
 
 async function load(): Promise<ParsedTheme> {

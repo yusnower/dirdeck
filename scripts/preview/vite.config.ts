@@ -6,9 +6,8 @@ import path from 'node:path';
 /**
  * The build of the preview page.
  *
- * The page mounts the real source view, so it needs the real stylesheet, the
- * real grammars and the theme files of the app. Both are copied into the
- * public directory of the preview, so the page can fetch them.
+ * The page mounts the real source view. Copy the grammars it loads at runtime
+ * into the preview's public directory.
  */
 function previewAssets(): Plugin {
   const target = path.resolve(__dirname, 'public');
@@ -19,10 +18,6 @@ function previewAssets(): Plugin {
       const grammars = path.resolve(__dirname, '..', '..', 'public', 'grammars');
       if (existsSync(grammars)) {
         cpSync(grammars, path.join(target, 'grammars'), { recursive: true });
-      }
-      const themes = path.resolve(__dirname, '..', '..', 'src-tauri', 'themes');
-      if (existsSync(themes)) {
-        cpSync(themes, path.join(target, 'themes'), { recursive: true });
       }
     },
   };

@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { format, resolveConfig } from 'prettier';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,50 +62,81 @@ function attributeName(name) {
   return ATTRIBUTES[name] ?? name;
 }
 
-/**
- * The parts of a mark.
- *
- * The title is dropped, because the mark is decoration: the name of the
- * editor is written next to it.
- */
-function readSource(file) {
-  const raw = fs.readFileSync(path.join(sourcesDir, file), 'utf8');
-  const withoutProlog = raw
-    .replace(/<\?xml[\s\S]*?\?>/g, '')
-    .replace(/<!DOCTYPE[\s\S]*?>/g, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<title>[\s\S]*?<\/title>/g, '');
-  const open = withoutProlog.match(/<svg\b([^>]*)>/);
-  if (!open) throw new Error(`${file} is not an svg`);
-  const start = withoutProlog.indexOf('>', withoutProlog.indexOf('<svg'));
-  const body = withoutProlog.slice(start + 1, withoutProlog.lastIndexOf('</svg>'));
-  const viewBox = open[1].match(/viewBox="([^"]*)"/);
-  if (!viewBox) throw new Error(`${file} has no viewBox`);
-  const fill = open[1].match(/\sfill="([^"]*)"/);
-  return { viewBox: viewBox[1], fill: fill ? fill[1] : undefined, body };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_ELEMENTS = new Set(
+  'circle clipPath defs ellipse g line linearGradient mask path polygon polyline radialGradient rect stop use'.split(
+    ' ',
+  ),
+);
+const SVG_ATTRIBUTES = new Set(
+  'clip-path clip-rule cx cy d fill fill-opacity fill-rule gradientTransform gradientUnits height href id mask offset opacity points r rx ry stop-color stop-opacity stroke stroke-width transform width x x1 x2 xlink:href y y1 y2'.split(
+    ' ',
+  ),
+);
+const PAINT_ATTRIBUTES = new Set(['clip-path', 'fill', 'mask', 'stop-color', 'stroke']);
+const JSX_ENTITIES = {
+  '&': '&amp;',
+  '"': '&quot;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '{': '&#123;',
+  '}': '&#125;',
+};
+const svgWindow = new JSDOM('').window;
+const svgParser = new svgWindow.DOMParser();
+
+function escapeAttribute(value) {
+  return value.replace(/[&"<>{}]/g, (character) => JSX_ENTITIES[character]);
 }
 
-/**
- * The body of a mark, as React wants it.
- *
- * Every name of an id is prefixed, because the ids of two marks that stand on
- * the same page would otherwise point at the same gradient.
- */
-function toJsx(body, prefix, options) {
-  const namespaced = body
-    .replace(/id="([^"]+)"/g, (_match, id) => `id="${prefix}-${id}"`)
-    .replace(/url\(#([^)]+)\)/g, (_match, id) => `url(#${prefix}-${id})`)
-    .replace(/(xlink:href|href)="#([^"]+)"/g, (_match, attr, id) => `${attr}="#${prefix}-${id}"`);
+/** Read parsed SVG elements so metadata and comments never enter the JSX. */
+function readSource(file) {
+  const raw = fs.readFileSync(path.join(sourcesDir, file), 'utf8');
+  if (raw.includes('<!DOCTYPE')) throw new Error(`${file} declares a document type`);
+  const root = svgParser.parseFromString(raw, 'image/svg+xml').documentElement;
+  if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') {
+    throw new Error(`${file} is not a valid SVG`);
+  }
+  const viewBox = root.getAttribute('viewBox');
+  if (!viewBox) throw new Error(`${file} has no viewBox`);
+  return { viewBox, fill: root.getAttribute('fill'), elements: Array.from(root.children) };
+}
 
-  return namespaced.replace(/<([a-zA-Z][\w:-]*)((?:\s+[\w:-]+\s*=\s*"[^"]*")*)\s*(\/?)>/g, (match, tag, attributes, closing) => {
-    const converted = attributes.replace(/([\w:-]+)\s*=\s*"([^"]*)"/g, (_m, name, value) => {
-      const next = attributeName(name);
-      let text = value;
-      if (options.mono && next === 'fill' && DARK_FILLS.has(text)) text = 'currentColor';
-      return `${next}="${text}"`;
-    });
-    return `<${tag}${converted}${closing ? ' /' : ''}>`;
-  });
+/** Prefix IDs and references to keep the generated icons independent. */
+function svgValue(name, value, prefix, mono) {
+  if (name === 'id') {
+    if (!/^[\w.-]+$/.test(value)) throw new Error(`Unsupported SVG id: ${value}`);
+    return `${prefix}-${value}`;
+  }
+  if (name === 'href' || name === 'xlink:href') {
+    if (!/^#[\w.-]+$/.test(value)) throw new Error('SVG links must be local fragments');
+    return `#${prefix}-${value.slice(1)}`;
+  }
+  if (PAINT_ATTRIBUTES.has(name)) {
+    const reference = /^url\(#([\w.-]+)\)$/.exec(value);
+    if (reference) return `url(#${prefix}-${reference[1]})`;
+    if (!/^(?:#[\da-fA-F]{3,8}|[A-Za-z]+)$/.test(value)) {
+      throw new Error(`Unsupported SVG paint value: ${value}`);
+    }
+    if (mono && name === 'fill' && DARK_FILLS.has(value)) return 'currentColor';
+  }
+  return value;
+}
+
+function toJsx(element, prefix, options) {
+  const tag = element.localName;
+  if (tag === 'title' || tag === 'desc' || tag === 'metadata') return '';
+  if (element.namespaceURI !== SVG_NS || !SVG_ELEMENTS.has(tag)) {
+    throw new Error(`Unsupported SVG element: ${tag}`);
+  }
+  const attributes = Array.from(element.attributes, ({ name, value }) => {
+    if (!SVG_ATTRIBUTES.has(name)) throw new Error(`Unsupported SVG attribute: ${name}`);
+    return ` ${attributeName(name)}="${escapeAttribute(svgValue(name, value, prefix, options.mono))}"`;
+  }).join('');
+  const children = Array.from(element.children, (child) => toJsx(child, prefix, options)).join(
+    '\n',
+  );
+  return children ? `<${tag}${attributes}>${children}</${tag}>` : `<${tag}${attributes} />`;
 }
 
 /** The name of a key in an object literal. */
@@ -114,18 +146,21 @@ function keyName(key) {
 
 /** The component of a mark. */
 function component(key, mark, options) {
+  const prefix = `dd-${key}`;
   const fill = options.fill ?? (options.mono ? 'currentColor' : mark.fill);
-  const fillAttribute = fill ? `\n      fill="${fill}"` : '';
+  const fillAttribute = fill
+    ? `\n      fill="${escapeAttribute(svgValue('fill', fill, prefix, false))}"`
+    : '';
   return `  ${keyName(key)}: ({ size = 14, className }) => (
     <svg
       width={size}
       height={size}
-      viewBox="${mark.viewBox}"${fillAttribute}
+      viewBox="${escapeAttribute(mark.viewBox)}"${fillAttribute}
       className={markClass(className)}
       aria-hidden="true"
       focusable="false"
     >
-${toJsx(mark.body, `dd-${key}`, options)}
+${mark.elements.map((element) => toJsx(element, prefix, options)).join('\n')}
     </svg>
   ),`;
 }
@@ -211,4 +246,7 @@ fs.mkdirSync(path.dirname(outputPath), { recursive: true });
 const options = await resolveConfig(outputPath);
 const written = await format(output, { ...options, filepath: outputPath });
 fs.writeFileSync(outputPath, written);
-console.log(`wrote ${outputPath} (${icons.length} marks, ${Object.keys(manifest.editors).length} editors)`);
+svgWindow.close();
+console.log(
+  `wrote ${outputPath} (${icons.length} marks, ${Object.keys(manifest.editors).length} editors)`,
+);

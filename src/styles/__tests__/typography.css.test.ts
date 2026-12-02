@@ -20,12 +20,11 @@ function lineHeightFactor(rule: string): number | null {
 function rulesFor(selector: string): string[] {
   // A rule may group several selectors, so the selector is looked up in the
   // selector list of every rule.
-  const needle = selector.replace(/[[\]]/g, '\\$&');
   const pattern = /([^{}]+)\{([^}]*)\}/g;
   const rules: string[] = [];
   let match = pattern.exec(stylesheet);
   while (match) {
-    if (new RegExp(needle).test(match[1])) rules.push(match[2]);
+    if (match[1].includes(selector)) rules.push(match[2]);
     match = pattern.exec(stylesheet);
   }
   return rules;

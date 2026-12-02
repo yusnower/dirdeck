@@ -233,13 +233,15 @@ pub(super) fn application_icon(path: &Path) -> Option<String> {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::null_mut;
     use windows_sys::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, SelectObject,
-        BITMAPINFO, BI_RGB, DIB_RGB_COLORS,
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GdiFlush, GetDC,
+        GetDIBits, PatBlt, ReleaseDC, SelectObject, BITMAPINFO, BI_RGB, BLACKNESS, DIB_RGB_COLORS,
+        WHITENESS,
     };
     use windows_sys::Win32::UI::Shell::ExtractIconExW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL};
 
     const SIZE: i32 = 32;
+    const PIXELS: usize = (SIZE * SIZE) as usize;
     let native = crate::platform::windows_launch_path(path);
     let wide: Vec<u16> = std::ffi::OsStr::new(&native)
         .encode_wide()
@@ -247,75 +249,84 @@ pub(super) fn application_icon(path: &Path) -> Option<String> {
         .collect();
     let mut icon = null_mut();
 
-    // The bitmap and icon handles are owned here. Restore the original DC
-    // selection before releasing them and never read the pixels after that.
     let pixels = unsafe {
         if ExtractIconExW(wide.as_ptr(), 0, &mut icon, null_mut(), 1) != 1 || icon.is_null() {
             return None;
         }
-        let dc = CreateCompatibleDC(null_mut());
-        if dc.is_null() {
+        let screen = GetDC(null_mut());
+        if screen.is_null() {
             DestroyIcon(icon);
             return None;
         }
-        let mut info = BITMAPINFO::default();
-        info.bmiHeader.biSize = std::mem::size_of_val(&info.bmiHeader) as u32;
-        info.bmiHeader.biWidth = SIZE;
-        info.bmiHeader.biHeight = -SIZE;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        info.bmiHeader.biCompression = BI_RGB;
-        let mut bits = null_mut();
-        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        let pixels = if bitmap.is_null() || bits.is_null() {
-            None
-        } else {
-            let previous = SelectObject(dc, bitmap);
-            let pixels = if previous.is_null() {
-                None
-            } else {
-                let bits = bits.cast::<u8>();
-                let len = (SIZE * SIZE * 4) as usize;
-                // Drawing onto black and white backgrounds works for both
-                // modern alpha icons and icons with a legacy AND mask.
-                std::ptr::write_bytes(bits, 0, len);
-                let black_drawn =
-                    DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, null_mut(), DI_NORMAL) != 0;
-                GdiFlush();
-                let black = std::slice::from_raw_parts(bits, len).to_vec();
-                std::ptr::write_bytes(bits, 255, len);
-                let white_drawn =
-                    DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, null_mut(), DI_NORMAL) != 0;
-                GdiFlush();
-                let white = std::slice::from_raw_parts(bits, len);
-                (black_drawn && white_drawn).then(|| {
-                    let mut rgba = Vec::with_capacity(len);
-                    let (black_pixels, _) = black.as_chunks::<4>();
-                    let (white_pixels, _) = white.as_chunks::<4>();
-                    for (dark, light) in black_pixels.iter().zip(white_pixels) {
-                        let alpha = 255 - light[0].saturating_sub(dark[0]);
-                        for channel in [dark[2], dark[1], dark[0]] {
-                            rgba.push(
-                                (u32::from(channel) * 255)
-                                    .checked_div(u32::from(alpha))
-                                    .unwrap_or(0)
-                                    .min(255) as u8,
-                            );
-                        }
-                        rgba.push(alpha);
-                    }
-                    rgba
-                })
-            };
-            if !previous.is_null() {
-                SelectObject(dc, previous);
+        let dc = CreateCompatibleDC(screen);
+        let bitmap = CreateCompatibleBitmap(screen, SIZE, SIZE);
+        ReleaseDC(null_mut(), screen);
+
+        let pixels = (|| {
+            if dc.is_null() || bitmap.is_null() {
+                return None;
             }
-            pixels
-        };
+
+            let draw = |background| {
+                let previous = SelectObject(dc, bitmap);
+                if previous.is_null() {
+                    return None;
+                }
+                let drawn = PatBlt(dc, 0, 0, SIZE, SIZE, background) != 0
+                    && DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, null_mut(), DI_NORMAL) != 0;
+                let flushed = GdiFlush() != 0;
+                // GetDIBits requires the bitmap to be deselected before copying.
+                let restored = !SelectObject(dc, previous).is_null();
+                if !drawn || !flushed || !restored {
+                    return None;
+                }
+
+                let mut info = BITMAPINFO::default();
+                info.bmiHeader.biSize = std::mem::size_of_val(&info.bmiHeader) as u32;
+                info.bmiHeader.biWidth = SIZE;
+                info.bmiHeader.biHeight = -SIZE;
+                info.bmiHeader.biPlanes = 1;
+                info.bmiHeader.biBitCount = 32;
+                info.bmiHeader.biCompression = BI_RGB;
+                let mut pixels = vec![0u32; PIXELS];
+                let rows = GetDIBits(
+                    dc,
+                    bitmap,
+                    0,
+                    SIZE as u32,
+                    pixels.as_mut_ptr().cast(),
+                    &mut info,
+                    DIB_RGB_COLORS,
+                );
+                (rows == SIZE).then_some(pixels)
+            };
+
+            // The two backgrounds let us recover opacity for alpha icons
+            // and for icons with a legacy AND mask.
+            let black = draw(BLACKNESS)?;
+            let white = draw(WHITENESS)?;
+            let mut rgba = Vec::with_capacity(PIXELS * 4);
+            for (dark, light) in black.into_iter().zip(white) {
+                let [blue, green, red, _] = dark.to_le_bytes();
+                let alpha = 255 - light.to_le_bytes()[0].saturating_sub(blue);
+                for channel in [red, green, blue] {
+                    rgba.push(
+                        (u32::from(channel) * 255)
+                            .checked_div(u32::from(alpha))
+                            .unwrap_or(0)
+                            .min(255) as u8,
+                    );
+                }
+                rgba.push(alpha);
+            }
+            Some(rgba)
+        })();
+        if !dc.is_null() {
+            DeleteDC(dc);
+        }
         if !bitmap.is_null() {
             DeleteObject(bitmap);
         }
-        DeleteDC(dc);
         DestroyIcon(icon);
         pixels
     }?;
@@ -326,7 +337,20 @@ pub(super) fn application_icon(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod windows_open_with_tests {
     use super::*;
+    use base64::Engine as _;
     use std::fs;
+
+    #[test]
+    fn extracts_application_icon_as_rgba_png() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons/icon.ico");
+        let data = application_icon(&path).expect("extract icon");
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(data.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        let image = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(image.dimensions(), (32, 32));
+        assert!(image.pixels().any(|pixel| pixel[3] != 0));
+    }
 
     #[test]
     fn finds_executables_in_install_folders_and_next_to_cli_launchers() {
