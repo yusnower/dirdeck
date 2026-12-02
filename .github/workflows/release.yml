@@ -25,12 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macOS-universal
-            runner: macos-15-intel
-            args: --target universal-apple-darwin --bundles dmg
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - platform: macOS-arm64
+            runner: macos-15
+            args: --target aarch64-apple-darwin --bundles dmg
+            rust_targets: aarch64-apple-darwin
             signing_identity: '-'
-            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            files: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,7 +66,7 @@ jobs:
 
       - name: Sign and verify the macOS disk image
         if: runner.os == 'macOS'
-        working-directory: src-tauri/target/universal-apple-darwin/release/bundle/dmg
+        working-directory: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
         run: |
           codesign --force --sign - ./*.dmg
           codesign --verify --strict ./*.dmg
@@ -76,7 +76,7 @@ jobs:
           app="$mount_point/DirDeck.app"
           codesign --verify --deep --strict --all-architectures "$app"
           architectures=$(lipo -archs "$app/Contents/MacOS/dirdeck")
-          for arch in arm64 x86_64; do
+          for arch in arm64; do
             if [[ " $architectures " != *" $arch "* ]]; then
               echo "::error::DirDeck.app is missing the $arch architecture."
               exit 1
