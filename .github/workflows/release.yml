@@ -21,6 +21,8 @@ jobs:
     needs: security
     name: Package (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    env:
+      DIRDECK_MACOS_TEAM_ID: HZ49BJQD92
     strategy:
       fail-fast: false
       matrix:
@@ -72,19 +74,46 @@ jobs:
         run: pnpm install --frozen-lockfile --config.fetch-timeout=30000 --config.fetch-retries=1
 
       - name: Build installers
+        if: runner.os != 'macOS' || github.event_name != 'push'
         env:
           APPLE_SIGNING_IDENTITY: ${{ matrix.signing_identity }}
         run: pnpm app:build ${{ matrix.args }}
 
-      - name: Sign and verify the macOS disk image
+      - name: Build the Developer ID-signed macOS installer
+        if: runner.os == 'macOS' && github.event_name == 'push'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: 'Developer ID Application: Chengdu Yudouzi Network Technology Co., Ltd (HZ49BJQD92)'
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" || -z "$APPLE_CERTIFICATE_PASSWORD" ]]; then
+            echo '::error::Set APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD in GitHub Actions secrets.'
+            exit 1
+          fi
+          pnpm app:build ${{ matrix.args }}
+
+      - name: Verify the macOS disk image and app signatures
+        id: macos_dmg
         if: runner.os == 'macOS'
+        shell: bash
         working-directory: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
         run: |
-          codesign --force --sign - ./*.dmg
-          codesign --verify --strict ./*.dmg
+          shopt -s nullglob
+          images=(./*.dmg)
+          if [[ "${#images[@]}" != 1 ]]; then
+            echo '::error::Expected exactly one macOS DMG.'
+            exit 1
+          fi
+          dmg="${images[0]}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            codesign --force --sign - "$dmg"
+          fi
+          codesign --verify --strict "$dmg"
           mount_point=$(mktemp -d)
-          hdiutil attach ./*.dmg -readonly -nobrowse -mountpoint "$mount_point"
-          trap 'hdiutil detach "$mount_point"' EXIT
+          trap 'rmdir "$mount_point"' EXIT
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount_point"
+          trap 'hdiutil detach "$mount_point" && rmdir "$mount_point"' EXIT
           app="$mount_point/DirDeck.app"
           codesign --verify --deep --strict --all-architectures "$app"
           architectures=$(lipo -archs "$app/Contents/MacOS/dirdeck")
@@ -92,7 +121,42 @@ jobs:
             echo "::error::Expected an arm64 DirDeck.app, got $architectures."
             exit 1
           fi
-          codesign -dv --arch arm64 "$app" 2>&1 | grep -Fx 'Signature=adhoc'
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            requirement="anchor apple generic and certificate leaf[subject.OU] = \"$DIRDECK_MACOS_TEAM_ID\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+            codesign --verify --strict --test-requirement "=$requirement" "$dmg"
+            codesign --verify --strict --test-requirement "=$requirement" "$app"
+          else
+            codesign -dv --arch arm64 "$app" 2>&1 | grep -Fx 'Signature=adhoc'
+          fi
+          printf 'path=%s/%s\n' "$PWD" "${dmg#./}" >> "$GITHUB_OUTPUT"
+
+      - name: Notarize, staple and verify the macOS DMG
+        if: runner.os == 'macOS' && github.event_name == 'push'
+        shell: bash
+        timeout-minutes: 120
+        env:
+          DMG_PATH: ${{ steps.macos_dmg.outputs.path }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          if [[ -z "$APPLE_ID" || -z "$APPLE_PASSWORD" ]]; then
+            echo '::error::Set APPLE_ID and APPLE_PASSWORD in GitHub Actions secrets.'
+            exit 1
+          fi
+          auth=(--apple-id "$APPLE_ID" --team-id "$DIRDECK_MACOS_TEAM_ID" --password "$APPLE_PASSWORD")
+          submission_id=$(xcrun notarytool submit "$DMG_PATH" "${auth[@]}" --output-format json | jq -er '.id')
+          printf 'Apple notarization submission: %s\n' "$submission_id"
+          if ! result=$(xcrun notarytool wait "$submission_id" "${auth[@]}" --timeout 110m --output-format json) ||
+            ! jq -e '.status == "Accepted"' <<< "$result" >/dev/null; then
+            printf '%s\n' "$result"
+            xcrun notarytool log "$submission_id" "${auth[@]}" || true
+            echo '::error::Apple notarization did not return Accepted.'
+            exit 1
+          fi
+          printf '%s\n' "$result"
+          xcrun stapler staple "$DMG_PATH"
+          xcrun stapler validate "$DMG_PATH"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -140,7 +204,7 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --draft --prerelease \
               --title "DirDeck $TAG" --generate-notes \
-              --notes 'The macOS ARM64 DMG for Apple silicon is ad-hoc signed and unnotarized. The Windows x64 installer is unsigned. Linux x64 builds are available as AppImage and .deb.'
+              --notes 'The macOS ARM64 DMG for Apple silicon is Developer ID-signed and notarized. The Windows x64 installer is unsigned. Linux x64 builds are available as AppImage and .deb.'
           fi
 
           gh release upload "$TAG" "${assets[@]}" --clobber

@@ -75,11 +75,22 @@ git push origin v0.1.0-beta.1
 
 | 平台 | 测试版附件 |
 | --- | --- |
-| macOS 13+ | Apple 芯片（ARM64）版 `.dmg`。应用和磁盘镜像均使用 ad-hoc 签名，未公证。 |
+| macOS 13+ | Apple 芯片（ARM64）版 `.dmg`。tag 构建使用公司 Developer ID 签名，公证通过后附加票据并验证。手动运行工作流生成 ad-hoc 签名的测试包。 |
 | Windows x64 | 未签名的 NSIS 安装程序 `*-setup.exe`。 |
 | Linux x64 | `.AppImage` 和 `.deb`。 |
 
-发布任务使用 GitHub Actions 自带的 `GITHUB_TOKEN`，无需配置签名证书或发布密钥。
+#### 首次配置 macOS 发布凭据
+
+在钥匙串访问的「我的证书」里，将团队 `HZ49BJQD92` 的 **Developer ID Application** 签名身份连同私钥导出为带密码的 `.p12`。在仓库的 **Settings → Secrets and variables → Actions → Repository secrets** 中添加以下四项。
+
+| Secret | 值 |
+| --- | --- |
+| `APPLE_CERTIFICATE` | `.p12` 文件的 Base64 内容，可用 `base64 -i /path/to/dirdeck-developer-id.p12 \| pbcopy` 复制。 |
+| `APPLE_CERTIFICATE_PASSWORD` | 导出 `.p12` 时设置的密码。 |
+| `APPLE_ID` | 有权代表公司团队提交公证的 Apple 账号邮箱。 |
+| `APPLE_PASSWORD` | 该 Apple 账号生成的 [App 专用密码](https://support.apple.com/zh-cn/102654)。 |
+
+macOS 构建在签名、公证、票据校验或 Gatekeeper 检查失败时会阻止 GitHub Release 发布。同一运行的日志记录 Apple 公证提交 ID。发布任务使用 GitHub Actions 自带的 `GITHUB_TOKEN`。
 
 ## 测试固件
 
