@@ -3,20 +3,23 @@
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use crate::files;
-use crate::git::{self, display_path, now_ms};
-use crate::git_exec;
-use crate::git_ops;
+use crate::git::{display_path, now_ms};
 use crate::git_view;
 use crate::models::{
-    DirEntry, EditorInfo, FilePreview, GitOperation, ImagePreview, NodeKind, OpenWithApp,
-    OperationRecord, PdfPreview,
+    DirEntry, EditorInfo, FilePreview, ImagePreview, OpenWithApp, OperationRecord, PdfPreview,
 };
 use crate::platform::path_for_comparison;
 use crate::scan;
 use crate::scope::{self, Access};
-use std::collections::HashSet;
+mod entry_ops;
+mod move_identity;
+mod worktree_entries;
+
+use entry_ops::{copy_to_new_entry, move_entry, remove_entry, rename_entry};
+use move_identity::{verify_move_identity, MovedEntry};
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State, Window};
+use worktree_entries::inspect_worktrees;
 
 use super::join_error;
 
@@ -32,13 +35,15 @@ fn list_dir_impl(state: &AppState, path: &str) -> AppResult<Vec<DirEntry>> {
 }
 
 #[tauri::command]
-pub fn list_dir(state: State<'_, AppState>, path: String) -> AppResult<Vec<DirEntry>> {
-    list_dir_impl(&state, &path)
+pub async fn list_dir(app: AppHandle, path: String) -> AppResult<Vec<DirEntry>> {
+    tauri::async_runtime::spawn_blocking(move || list_dir_impl(&app.state::<AppState>(), &path))
+        .await
+        .map_err(join_error)?
 }
 
 #[tauri::command]
-pub fn refresh_path(state: State<'_, AppState>, path: String) -> AppResult<Vec<DirEntry>> {
-    list_dir_impl(&state, &path)
+pub async fn refresh_path(app: AppHandle, path: String) -> AppResult<Vec<DirEntry>> {
+    list_dir(app, path).await
 }
 
 #[tauri::command]
@@ -54,6 +59,7 @@ pub fn create_directory(
     }
     let name = validate_entry_name(&name)?;
     let target = parent.join(name);
+    require_writable_child(&state, &target)?;
     if std::fs::symlink_metadata(&target).is_ok() {
         return Err(AppError::invalid_argument(
             "A file or directory with that name already exists",
@@ -64,7 +70,7 @@ pub fn create_directory(
 }
 
 #[tauri::command]
-pub fn rename_path(
+pub async fn rename_path(
     state: State<'_, AppState>,
     path: String,
     new_name: String,
@@ -76,6 +82,7 @@ pub fn rename_path(
         .ok_or_else(|| AppError::invalid_argument("Cannot rename this path"))?;
     let name = validate_entry_name(&new_name)?;
     let target = parent.join(name);
+    require_writable_child(&state, &target)?;
     if source == target {
         return Ok(display_path(&source));
     }
@@ -84,9 +91,184 @@ pub fn rename_path(
             "A file or directory with that name already exists",
         ));
     }
-    std::fs::rename(&source, &target).map_err(AppError::from)?;
+    let target_for_rename = target.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        inspect_worktrees(&source, true)?;
+        rename_entry(&source, &target_for_rename)
+    })
+    .await
+    .map_err(join_error)??;
     state.status_cache.clear();
     Ok(display_path(&target))
+}
+
+#[tauri::command]
+pub async fn move_path(
+    state: State<'_, AppState>,
+    path: String,
+    destination: String,
+    expected_id: Option<String>,
+) -> AppResult<MovedEntry> {
+    move_path_impl(&state, &path, &destination, expected_id).await
+}
+
+async fn move_path_impl(
+    state: &AppState,
+    path: &str,
+    destination: &str,
+    expected_id: Option<String>,
+) -> AppResult<MovedEntry> {
+    let source = scope::resolve_entry(state, path, Access::Write).map_err(|error| {
+        if error.code == "path_not_found" && expected_id.is_some() {
+            AppError::new("stale_move", "The moved item was removed or replaced")
+        } else {
+            error
+        }
+    })?;
+    verify_move_identity(&source, expected_id.as_deref())?;
+    block_registered_root(state, &source)?;
+    let destination = scope::resolve(state, destination, Access::Write)?;
+    if !destination.is_dir() {
+        return Err(AppError::invalid_argument(
+            "The destination is not a directory",
+        ));
+    }
+    if path_for_comparison(&destination).starts_with(path_for_comparison(&source).as_ref()) {
+        return Err(AppError::invalid_argument(
+            "A directory cannot be moved into itself or one of its descendants",
+        ));
+    }
+    if source.parent() == Some(destination.as_path()) {
+        return Ok(MovedEntry::at(&source));
+    }
+    let name = source
+        .file_name()
+        .ok_or_else(|| AppError::invalid_argument("Cannot move this path"))?;
+    let target = destination.join(name);
+    if std::fs::symlink_metadata(&target).is_ok() {
+        return Err(AppError::invalid_argument(
+            "A file or directory with that name already exists",
+        ));
+    }
+    require_writable_child(state, &target)?;
+    let entry = tauri::async_runtime::spawn_blocking(move || {
+        inspect_worktrees(&source, true)?;
+        move_entry(&source, &target, expected_id.as_deref())
+    })
+    .await
+    .map_err(join_error)??;
+    state.status_cache.clear();
+    Ok(entry)
+}
+
+/// The DOM viewport's top-left corner in Wry's macOS drag coordinates.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn file_drag_viewport_origin(webview: tauri::Webview) -> AppResult<[f64; 2]> {
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    webview
+        .with_webview(move |native| {
+            // Tauri provides the live WKWebView on the AppKit main thread.
+            let view = unsafe { &*native.inner().cast::<objc2_web_kit::WKWebView>() };
+            let bounds = view.bounds();
+            let mut corner = bounds.origin;
+            let (left, top) = if objc2::available!(macos = 26.0) {
+                let insets = unsafe { view.obscuredContentInsets() };
+                (insets.left, insets.top)
+            } else if view
+                .window()
+                .is_some_and(|w| !w.titlebarAppearsTransparent())
+            {
+                // Older WebKit also insets content below an opaque title bar.
+                let insets = view.safeAreaInsets();
+                (insets.left, insets.top)
+            } else {
+                (0.0, 0.0)
+            };
+            corner.x += left;
+            corner.y += if view.isFlipped() {
+                top
+            } else {
+                bounds.size.height - top
+            };
+            let origin = view.convertPoint_toView(corner, None);
+            // Wry 0.58 reports (windowX, webviewFrameHeight - windowY) in points.
+            let _ = sender.try_send([origin.x, view.frame().size.height - origin.y]);
+        })
+        .map_err(|error| AppError::new("drag_failed", error.to_string()))?;
+    receiver
+        .recv()
+        .await
+        .ok_or_else(|| AppError::new("drag_failed", "Drag window is unavailable"))
+}
+
+/// Start a real OS file drag. The raw drag crate is called behind DirDeck's
+/// path scope check, so the webview cannot drag arbitrary filesystem paths.
+#[tauri::command]
+pub async fn start_file_drag(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    window: Window,
+    path: String,
+    preview: String,
+    session_id: u64,
+) -> AppResult<()> {
+    use base64::Engine;
+
+    let source = scope::resolve_entry(&state, &path, Access::Read)?;
+    let invalid_preview = || AppError::invalid_argument("Invalid drag preview");
+    if preview.len() > 512 * 1024 {
+        return Err(invalid_preview());
+    }
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(preview)
+        .map_err(|_| invalid_preview())?;
+    let (width, height) =
+        image::ImageReader::with_format(std::io::Cursor::new(&png), image::ImageFormat::Png)
+            .into_dimensions()
+            .map_err(|_| invalid_preview())?;
+    if width == 0 || height == 0 || width > 1024 || height > 128 {
+        return Err(invalid_preview());
+    }
+    let preview = drag::Image::Raw(png);
+    let (sender, mut receiver) = tauri::async_runtime::channel(1);
+    let callback_app = app.clone();
+    let label = window.label().to_owned();
+    app.run_on_main_thread(move || {
+        let ended = move |_, _| {
+            let _ = callback_app.emit_to(label.as_str(), "dirdeck:file-drag-ended", session_id);
+        };
+        #[cfg(target_os = "linux")]
+        let result = window
+            .gtk_window()
+            .map_err(|error| error.to_string())
+            .and_then(|native| {
+                drag::start_drag(
+                    &native,
+                    drag::DragItem::Files(vec![source]),
+                    preview,
+                    ended,
+                    drag::Options::default(),
+                )
+                .map_err(|error| error.to_string())
+            });
+        #[cfg(not(target_os = "linux"))]
+        let result = drag::start_drag(
+            &window,
+            drag::DragItem::Files(vec![source]),
+            preview,
+            ended,
+            drag::Options::default(),
+        )
+        .map_err(|error| error.to_string());
+        let _ = sender.try_send(result);
+    })
+    .map_err(|error| AppError::new("drag_failed", error.to_string()))?;
+    receiver
+        .recv()
+        .await
+        .ok_or_else(|| AppError::new("drag_failed", "Drag window is unavailable"))?
+        .map_err(|error| AppError::new("drag_failed", error))
 }
 
 #[tauri::command]
@@ -115,6 +297,7 @@ pub async fn duplicate_path(
         validate_entry_name(&new_name)?
     };
     let target = parent.join(name);
+    require_writable_child(&state, &target)?;
     if std::fs::symlink_metadata(&target).is_ok() {
         return Err(AppError::invalid_argument(
             "A file or directory with that name already exists",
@@ -122,9 +305,11 @@ pub async fn duplicate_path(
     }
     let source_for_copy = source.clone();
     let target_for_copy = target.clone();
-    tauri::async_runtime::spawn_blocking(move || copy_entry(&source_for_copy, &target_for_copy))
-        .await
-        .map_err(join_error)??;
+    tauri::async_runtime::spawn_blocking(move || {
+        copy_to_new_entry(&source_for_copy, &target_for_copy)
+    })
+    .await
+    .map_err(join_error)??;
     state.status_cache.clear();
     Ok(display_path(&target))
 }
@@ -133,23 +318,17 @@ pub async fn duplicate_path(
 pub async fn force_delete_path(state: State<'_, AppState>, path: String) -> AppResult<()> {
     let target = scope::resolve_entry(&state, &path, Access::Write)?;
     block_registered_root(&state, &target)?;
-    let detection = git::detect_git(&target);
-    let git_bin = state.git_bin();
     let target_for_remove = target.clone();
-    tauri::async_runtime::spawn_blocking(move || remove_entry(&target_for_remove))
-        .await
-        .map_err(join_error)??;
-
-    // The directory is gone, but a linked worktree leaves administrative
-    // metadata behind. Best-effort prune keeps Git consistent.
-    if let Some(detection) = detection {
-        if detection.kind == NodeKind::Worktree {
-            if let Some(common) = detection.common_dir.as_deref() {
-                let repo = git_view::repo_from_common(common);
-                let _ = git_exec::run_str(&git_bin, &repo, &["worktree", "prune"]);
-            }
+    tauri::async_runtime::spawn_blocking(move || -> AppResult<()> {
+        let linked_worktrees = inspect_worktrees(&target_for_remove, false)?;
+        remove_entry(&target_for_remove)?;
+        for entry in linked_worktrees {
+            entry.clean_after_delete();
         }
-    }
+        Ok(())
+    })
+    .await
+    .map_err(join_error)??;
 
     state.status_cache.clear();
     let record = OperationRecord {
@@ -168,105 +347,47 @@ pub async fn force_delete_path(state: State<'_, AppState>, path: String) -> AppR
 }
 
 #[tauri::command]
-pub fn trash_path(state: State<'_, AppState>, path: String) -> AppResult<()> {
+pub async fn trash_path(state: State<'_, AppState>, path: String) -> AppResult<&'static str> {
     let target = scope::resolve_entry(&state, &path, Access::Write)?;
     block_registered_root(&state, &target)?;
 
-    let key = display_path(&target);
-    let prefs = state.prefs.read().unwrap().clone();
-    let scan_known: Vec<PathBuf> = {
-        let scans = state.scans.read().unwrap();
-        let mut found = vec![];
-        for cache in scans.values() {
-            for family in &cache.families {
-                for worktree in &family.worktrees {
-                    if !family.bare && !worktree.is_main && !worktree.prunable {
-                        found.push(PathBuf::from(&worktree.path));
-                    }
-                }
-            }
-        }
-        found
-    };
-
-    let target_detection = git::detect_git(&target);
-    if target_detection
-        .as_ref()
-        .map(|detection| detection.kind == NodeKind::Worktree)
-        .unwrap_or(false)
-        || scan_known.iter().any(|path| display_path(path) == key)
-    {
-        return Err(AppError::new(
-            "worktree_requires_git",
-            "Linked worktrees must be removed with `git worktree remove`",
-        ));
-    }
-
-    let mut descendants = discover_linked_worktrees(&target, &prefs);
-    descendants.extend(scan_known);
-    let normalized_target = path_for_comparison(&target);
-    let mut seen = HashSet::new();
-    descendants.retain(|path| {
-        let path = path_for_comparison(path);
-        path.starts_with(normalized_target.as_ref())
-            && path != normalized_target
-            && seen.insert(path.into_owned())
-    });
-    descendants.sort_by_key(|path| std::cmp::Reverse(path.as_os_str().len()));
-
-    if !descendants.is_empty() {
-        let git_bin = state.git_bin();
-        let mut blockers: Vec<String> = vec![];
-        for worktree in &descendants {
-            match git_view::preflight_worktree(&git_bin, worktree) {
-                Ok(preflight) if preflight.safe_to_remove => {}
-                Ok(preflight) => blockers.push(format!(
+    let git_bin = state.git_bin();
+    let target_for_trash = target.clone();
+    let (disposition, detail, worktree_count) = tauri::async_runtime::spawn_blocking(move || {
+        let descendants = inspect_worktrees(&target_for_trash, false)?;
+        let mut blockers = Vec::new();
+        for entry in &descendants {
+            match git_view::preflight_worktree(&git_bin, &entry.path) {
+                Ok(check) if check.safe_to_remove => {}
+                Ok(check) => blockers.push(format!(
                     "{}: {}",
-                    display_path(worktree),
-                    if preflight.blockers.is_empty() {
-                        "cannot be removed safely".into()
-                    } else {
-                        preflight.blockers_message()
-                    }
+                    display_path(&entry.path),
+                    check.blockers_message()
                 )),
-                Err(err) => blockers.push(format!("{}: {}", display_path(worktree), err.message)),
+                Err(error) => {
+                    blockers.push(format!("{}: {}", display_path(&entry.path), error.message))
+                }
             }
         }
         if !blockers.is_empty() {
             return Err(AppError::new(
                 "worktree_has_uncommitted_changes",
                 format!(
-                    "Refusing to delete a directory with worktrees that have uncommitted changes:\n{}",
+                    "Refusing to delete a worktree that could not be removed safely:\n{}",
                     blockers.join("\n")
                 ),
             ));
         }
-
-        for worktree in &descendants {
-            let operation = GitOperation::RemoveWorktree {
-                path: display_path(worktree),
-                force: false,
-            };
-            let result = git_ops::execute(&git_bin, &operation)?;
-            if !result.ok {
-                return Err(AppError::new(
-                    "worktree_remove_failed",
-                    format!(
-                        "Could not remove {} with git worktree remove: {}",
-                        display_path(worktree),
-                        result.message
-                    ),
-                ));
+        let (disposition, detail) = delete_to_trash_or_direct(&target_for_trash, system_trash)?;
+        if disposition == "deleted" {
+            for entry in &descendants {
+                entry.clean_after_delete();
             }
         }
-    }
-
-    trash::delete(&target).map_err(|err| {
-        AppError::new(
-            "io_error",
-            format!("Could not move {} to Trash: {err}", display_path(&target)),
-        )
-    })?;
+        Ok((disposition, detail, descendants.len()))
+    })
+    .await
+    .map_err(join_error)??;
 
     state.status_cache.clear();
     let record = OperationRecord {
@@ -274,13 +395,15 @@ pub fn trash_path(state: State<'_, AppState>, path: String) -> AppResult<()> {
         kind: "trash_path".into(),
         target_path: Some(display_path(&target)),
         status: "ok".into(),
-        detail: Some(if descendants.is_empty() {
-            "Moved to system Trash".into()
-        } else {
+        detail: Some(if worktree_count == 0 {
+            detail
+        } else if disposition == "trashed" {
             format!(
-                "Removed {} linked worktree(s) with git worktree remove, then moved the directory to Trash",
-                descendants.len()
+                "{detail}; {} linked worktree(s) can be restored to their original paths",
+                worktree_count
             )
+        } else {
+            format!("{detail}; cleaned up {} linked worktree(s)", worktree_count)
         }),
         created_at: now_ms(),
     };
@@ -288,7 +411,7 @@ pub fn trash_path(state: State<'_, AppState>, path: String) -> AppResult<()> {
         let db = state.db.lock().unwrap();
         let _ = crate::store::record_operation(&db, &record);
     }
-    Ok(())
+    Ok(disposition)
 }
 
 #[tauri::command]
@@ -384,6 +507,13 @@ pub fn prepare_open_with_icon(path: String) -> AppResult<String> {
     crate::open_with::prepare_icon(Path::new(&path))
 }
 
+#[tauri::command]
+pub async fn file_manager_icon() -> AppResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(crate::open_with::file_manager_icon)
+        .await
+        .map_err(join_error)
+}
+
 /// Prepare the application chosen in the Settings file picker.
 #[tauri::command]
 pub fn prepare_open_with_application(path: String) -> AppResult<OpenWithApp> {
@@ -402,41 +532,78 @@ pub fn open_with_app(state: State<'_, AppState>, path: String, app_id: String) -
     )
 }
 
-fn discover_linked_worktrees(target: &Path, prefs: &crate::models::Preferences) -> Vec<PathBuf> {
-    let matcher = scan::IgnoreMatcher::new(prefs);
-    let mut found = vec![];
-    let mut stack = vec![(target.to_path_buf(), 0u32)];
-    while let Some((dir, depth)) = stack.pop() {
-        if dir != target {
-            if let Some(detection) = git::detect_git(&dir) {
-                if detection.kind == NodeKind::Worktree {
-                    found.push(dir);
-                }
-                // Any Git root is a leaf for this purpose; do not walk its
-                // checkout while looking for descendant worktrees.
-                continue;
-            }
-        }
-        if depth >= 6 {
-            continue;
-        }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
+enum TrashFailure {
+    Unavailable(String),
+    Other(String),
+}
+
+fn system_trash(path: &Path) -> Result<(), TrashFailure> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{
+            NSCocoaErrorDomain, NSFeatureUnsupportedError, NSFileManager, NSSearchPathDirectory,
+            NSSearchPathDomainMask, NSURL,
         };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if matcher.ignored(&entry.path(), &name) {
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if file_type.is_dir() && !file_type.is_symlink() {
-                stack.push((entry.path(), depth + 1));
+        // Finder supports Put Back but exposes only the osascript exit status on failure.
+        // Check volume support separately so an Apple Events denial or cancellation stays an error.
+        if let Some(url) = path.parent().and_then(NSURL::from_directory_path) {
+            if let Err(error) = NSFileManager::defaultManager()
+                .URLForDirectory_inDomain_appropriateForURL_create_error(
+                    NSSearchPathDirectory::TrashDirectory,
+                    NSSearchPathDomainMask::UserDomainMask,
+                    Some(&url),
+                    false,
+                )
+            {
+                if error.code() == NSFeatureUnsupportedError
+                    && &*error.domain() == unsafe { NSCocoaErrorDomain }
+                {
+                    return Err(TrashFailure::Unavailable(error.to_string()));
+                }
             }
         }
     }
-    found
+    trash::delete(path).map_err(|error| {
+        #[cfg(windows)]
+        if let trash::Error::Os { code, .. } = &error {
+            use windows_sys::Win32::UI::Shell::{
+                COPYENGINE_E_RECYCLE_BIN_NOT_FOUND, COPYENGINE_E_RECYCLE_FORCE_NUKE,
+            };
+            if matches!(
+                *code,
+                COPYENGINE_E_RECYCLE_BIN_NOT_FOUND | COPYENGINE_E_RECYCLE_FORCE_NUKE
+            ) {
+                return TrashFailure::Unavailable(error.to_string());
+            }
+        }
+        #[cfg(target_os = "linux")]
+        if let trash::Error::FileSystem { source, .. } = &error {
+            if source.kind() == std::io::ErrorKind::Unsupported {
+                return TrashFailure::Unavailable(error.to_string());
+            }
+        }
+        TrashFailure::Other(error.to_string())
+    })
+}
+
+fn delete_to_trash_or_direct(
+    target: &Path,
+    trash_operation: impl FnOnce(&Path) -> Result<(), TrashFailure>,
+) -> AppResult<(&'static str, String)> {
+    match trash_operation(target) {
+        Ok(()) => Ok(("trashed", "Moved to system Trash".into())),
+        Err(TrashFailure::Other(error)) => Err(AppError::new(
+            "io_error",
+            format!("Could not move {} to Trash: {error}", display_path(target)),
+        )),
+        Err(TrashFailure::Unavailable(reason)) => {
+            remove_entry(target)?;
+            Ok((
+                "deleted",
+                format!("Trash unavailable ({reason}); deleted permanently"),
+            ))
+        }
+    }
 }
 
 fn validate_entry_name(name: &str) -> AppResult<String> {
@@ -457,60 +624,232 @@ fn validate_entry_name(name: &str) -> AppResult<String> {
     Ok(name.to_string())
 }
 
+fn require_writable_child(state: &AppState, target: &Path) -> AppResult<()> {
+    if !scope::Scope::classify(state, target).allows_write() {
+        return Err(AppError::path_out_of_scope(&display_path(target)));
+    }
+    Ok(())
+}
+
 fn block_registered_root(state: &AppState, target: &Path) -> AppResult<()> {
-    let roots = state.roots.read().unwrap();
-    let target = path_for_comparison(target);
-    let mut contains_root = false;
-    for root in roots.iter() {
-        let root = path_for_comparison(Path::new(&root.path));
-        if root == target {
-            return Err(AppError::invalid_argument(
-                "A registered root cannot be changed from the tree",
-            ));
+    let is_dir = std::fs::symlink_metadata(target)?.is_dir();
+    let roots: Vec<_> = state
+        .roots
+        .read()
+        .unwrap()
+        .iter()
+        .map(|root| PathBuf::from(&root.path))
+        .collect();
+    let key = path_for_comparison(target);
+    for root in &roots {
+        for ancestor in root.ancestors() {
+            // APFS and Windows can open an existing directory under another spelling.
+            if path_for_comparison(ancestor) == key
+                || (is_dir && scope::same_entry(ancestor, target))
+            {
+                return Err(AppError::invalid_argument(if ancestor == root {
+                    "A registered root cannot be changed from the tree"
+                } else {
+                    "This directory contains a registered root and cannot be changed"
+                }));
+            }
         }
-        contains_root |= root.starts_with(target.as_ref());
-    }
-    if contains_root {
-        return Err(AppError::invalid_argument(
-            "This directory contains a registered root and cannot be changed",
-        ));
     }
     Ok(())
 }
 
-fn copy_entry(source: &Path, destination: &Path) -> AppResult<()> {
-    let metadata = std::fs::symlink_metadata(source).map_err(AppError::from)?;
-    if metadata.file_type().is_symlink() {
-        let target = std::fs::read_link(source).map_err(AppError::from)?;
-        #[cfg(unix)]
-        return std::os::unix::fs::symlink(target, destination).map_err(AppError::from);
-        #[cfg(not(unix))]
-        {
-            let _ = target;
-            return Err(AppError::new(
-                "unsupported_platform",
-                "Copying symlinks is not supported on this platform",
-            ));
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+    use crate::models::{Preferences, Root};
+
+    fn state_with_root(path: &Path) -> AppState {
+        let root = Root {
+            id: "root".into(),
+            name: "Root".into(),
+            path: display_path(&path.canonicalize().unwrap()),
+            created_at: 0,
+            last_opened_at: None,
+            sort_order: 0,
+        };
+        AppState::new(
+            rusqlite::Connection::open_in_memory().unwrap(),
+            vec![root],
+            Preferences::default(),
+            std::env::temp_dir(),
+            None,
+        )
+    }
+
+    #[test]
+    fn moves_a_file_and_rejects_an_existing_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        let destination = root.join("destination");
+        std::fs::create_dir_all(&destination).unwrap();
+        let source = root.join("item.txt");
+        std::fs::write(&source, "original").unwrap();
+        let state = state_with_root(&root);
+
+        let moved = tauri::async_runtime::block_on(move_path_impl(
+            &state,
+            &display_path(&source),
+            &display_path(&destination),
+            None,
+        ))
+        .unwrap();
+        assert_eq!(
+            moved.path,
+            display_path(&destination.canonicalize().unwrap().join("item.txt"))
+        );
+        assert!(!source.exists());
+        assert_eq!(std::fs::read_to_string(&moved.path).unwrap(), "original");
+
+        std::fs::write(&source, "new").unwrap();
+        let error = tauri::async_runtime::block_on(move_path_impl(
+            &state,
+            &display_path(&source),
+            &display_path(&destination),
+            None,
+        ))
+        .unwrap_err();
+        assert_eq!(error.code, "invalid_argument");
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&moved.path).unwrap(), "original");
+    }
+
+    #[test]
+    fn undo_restores_an_edited_item_and_preserves_an_unrelated_replacement() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let dest = root.join("dest");
+        std::fs::create_dir(&dest).unwrap();
+        let source = root.join("item");
+        let state = state_with_root(&root);
+        let apply = |source: &Path, dest: &Path, id: Option<String>| {
+            tauri::async_runtime::block_on(move_path_impl(
+                &state,
+                &display_path(source),
+                &display_path(dest),
+                id,
+            ))
+        };
+
+        std::fs::write(&source, "initial").unwrap();
+        let moved = apply(&source, &dest, None).unwrap();
+        let at_dest = Path::new(&moved.path);
+        std::fs::write(at_dest, "edited").unwrap();
+        apply(at_dest, &root, Some(moved.id.unwrap())).unwrap();
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "edited");
+
+        let moved = apply(&source, &dest, None).unwrap();
+        std::fs::remove_file(at_dest).unwrap();
+        std::fs::write(at_dest, "replacement").unwrap();
+        let error = apply(at_dest, &root, Some(moved.id.unwrap())).unwrap_err();
+        assert_eq!(error.code, "stale_move");
+        assert!(!source.exists());
+        assert_eq!(std::fs::read_to_string(at_dest).unwrap(), "replacement");
+    }
+
+    #[test]
+    fn undo_will_not_move_a_replacement_with_the_same_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let destination = root.join("destination");
+        std::fs::create_dir(&destination).unwrap();
+        let source = root.join("entry");
+        std::fs::write(&source, "original").unwrap();
+        let state = state_with_root(root);
+        let moved = tauri::async_runtime::block_on(move_path_impl(
+            &state,
+            &display_path(&source),
+            &display_path(&destination),
+            None,
+        ))
+        .unwrap();
+        let Some(id) = moved.id else { return }; // Some volumes cannot identify entries for undo.
+        std::fs::rename(&moved.path, destination.join("other")).unwrap();
+        std::fs::write(&moved.path, "replacement").unwrap();
+        let error = tauri::async_runtime::block_on(move_path_impl(
+            &state,
+            &moved.path,
+            &display_path(root),
+            Some(id),
+        ))
+        .unwrap_err();
+        assert_eq!(error.code, "stale_move");
+        assert_eq!(std::fs::read_to_string(&moved.path).unwrap(), "replacement");
+        assert!(!source.exists());
+    }
+
+    #[test]
+    fn protects_an_ancestor_of_a_registered_root_including_case_aliases() {
+        let temp = tempfile::tempdir().unwrap();
+        let parent = temp.path().canonicalize().unwrap().join("Workspace");
+        let nested = parent.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let state = state_with_root(&nested);
+        assert!(block_registered_root(&state, &parent).is_err());
+        assert!(block_registered_root(&state, &nested).is_err());
+        let alias = parent.with_file_name("WORKSPACE");
+        if alias.exists() {
+            assert!(block_registered_root(&state, &alias).is_err());
         }
     }
-    if metadata.is_dir() {
-        std::fs::create_dir(destination).map_err(AppError::from)?;
-        let entries = std::fs::read_dir(source).map_err(AppError::from)?;
-        for entry in entries.flatten() {
-            copy_entry(&entry.path(), &destination.join(entry.file_name()))?;
+
+    #[test]
+    fn refuses_a_directory_moved_into_itself_or_a_descendant() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        let child = root.join("folder/child");
+        std::fs::create_dir_all(&child).unwrap();
+        let state = state_with_root(&root);
+
+        for destination in [&root.join("folder"), &child] {
+            let error = tauri::async_runtime::block_on(move_path_impl(
+                &state,
+                &display_path(&root.join("folder")),
+                &display_path(destination),
+                None,
+            ))
+            .unwrap_err();
+            assert_eq!(error.code, "invalid_argument");
         }
-        return Ok(());
+        assert!(child.exists());
     }
-    std::fs::copy(source, destination).map_err(AppError::from)?;
-    Ok(())
 }
 
-fn remove_entry(target: &Path) -> AppResult<()> {
-    let metadata = std::fs::symlink_metadata(target).map_err(AppError::from)?;
-    if metadata.is_dir() && !metadata.file_type().is_symlink() {
-        std::fs::remove_dir_all(target).map_err(AppError::from)
-    } else {
-        std::fs::remove_file(target).map_err(AppError::from)
+#[cfg(test)]
+mod deletion_tests {
+    use super::*;
+
+    #[test]
+    fn falls_back_to_permanent_deletion_only_when_trash_is_unsupported() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("item.txt");
+        std::fs::write(&file, "data").unwrap();
+
+        let (disposition, _) = delete_to_trash_or_direct(&file, |_| {
+            Err(TrashFailure::Unavailable("Trash unavailable".into()))
+        })
+        .unwrap();
+        assert_eq!(disposition, "deleted");
+        assert!(!file.exists());
+
+        std::fs::write(&file, "data").unwrap();
+        assert!(
+            delete_to_trash_or_direct(&file, |_| Err(TrashFailure::Other(
+                "Permission denied".into()
+            )))
+            .is_err()
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "data");
+        let (disposition, _) = delete_to_trash_or_direct(&file, |_| Ok(())).unwrap();
+        assert_eq!(disposition, "trashed");
+        assert!(
+            file.exists(),
+            "direct deletion must not run after Trash succeeds"
+        );
     }
 }
 

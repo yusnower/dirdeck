@@ -80,7 +80,7 @@ export const ipc = {
     invoke<TerminalDiagnosticEvent[]>('terminal_diagnostics_snapshot'),
   clearTerminalDiagnostics: () => invoke<void>('terminal_diagnostics_clear'),
   openFile: (path: string) => invoke<void>('open_file', { path }),
-  trashPath: (path: string) => invoke<void>('trash_path', { path }),
+  trashPath: (path: string) => invoke<'trashed' | 'deleted'>('trash_path', { path }),
   readFilePreview: (path: string) => invoke<FilePreview>('read_file_preview', { path }),
   readImagePreview: (path: string) => invoke<ImagePreview>('read_image_preview', { path }),
   readPdfPreview: (path: string) => invoke<PdfPreview>('read_pdf_preview', { path }),
@@ -90,12 +90,18 @@ export const ipc = {
     invoke<void>('open_in_editor', { path, editorId }),
   listOpenWithApps: (path: string) => invoke<OpenWithApp[]>('list_open_with_apps', { path }),
   prepareOpenWithIcon: (path: string) => invoke<string>('prepare_open_with_icon', { path }),
+  fileManagerIcon: () => invoke<string | null>('file_manager_icon'),
   prepareOpenWithApplication: (path: string) =>
     invoke<OpenWithApp>('prepare_open_with_application', { path }),
   openWithApp: (path: string, appId: string) => invoke<void>('open_with_app', { path, appId }),
   createDirectory: (parent: string, name: string) =>
     invoke<string>('create_directory', { parent, name }),
   renamePath: (path: string, newName: string) => invoke<string>('rename_path', { path, newName }),
+  movePath: (path: string, destination: string, expectedId?: string) =>
+    invoke<{ path: string; id: string | null }>('move_path', { path, destination, expectedId }),
+  fileDragViewportOrigin: () => invoke<[number, number]>('file_drag_viewport_origin'),
+  startFileDrag: (path: string, preview: string, sessionId: number) =>
+    invoke<void>('start_file_drag', { path, preview, sessionId }),
   duplicatePath: (path: string, newName: string) =>
     invoke<string>('duplicate_path', { path, newName }),
   forceDeletePath: (path: string) => invoke<void>('force_delete_path', { path }),

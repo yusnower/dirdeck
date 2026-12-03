@@ -27,7 +27,14 @@ pub struct WatcherHandle {
     watcher: RecommendedWatcher,
     pub root_id: String,
     root_path: PathBuf,
+    ignore_names: Vec<String>,
     stop: Arc<AtomicBool>,
+}
+
+impl WatcherHandle {
+    pub fn matches(&self, root_id: &str, prefs: &Preferences) -> bool {
+        self.root_id == root_id && self.ignore_names == prefs.ignore_names
+    }
 }
 
 impl Drop for WatcherHandle {
@@ -172,6 +179,7 @@ pub fn start(
         watcher,
         root_id: root_id.to_string(),
         root_path: root,
+        ignore_names: prefs.ignore_names.clone(),
         stop,
     })
 }

@@ -184,7 +184,7 @@ export function Workspace() {
       <Panel
         id="navigator"
         defaultSize="26%"
-        minSize={148}
+        minSize={190}
         maxSize={extensionsOpen ? '75%' : '100%'}
       >
         <Navigator />

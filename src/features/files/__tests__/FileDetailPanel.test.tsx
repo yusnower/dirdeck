@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nProvider, useI18n, type Locale } from '@/lib/i18n';
@@ -136,7 +136,7 @@ beforeEach(() => {
 });
 
 describe('FileDetailPanel', () => {
-  it('renders the file metadata', async () => {
+  it('renders the file header without the metadata strip', async () => {
     ipcMock.readFilePreview.mockResolvedValue({
       path: fileNode.path,
       content: 'fn main() {}\n',
@@ -145,11 +145,15 @@ describe('FileDetailPanel', () => {
       binary: false,
     });
 
-    renderPanel();
+    const { container } = renderPanel();
 
-    expect(await screen.findByText('main.rs')).toBeInTheDocument();
-    expect(screen.getByText('.rs')).toBeInTheDocument();
-    expect(screen.getByText('42 B')).toBeInTheDocument();
+    const header = container.querySelector('.dd-file-head') as HTMLElement;
+    expect(within(header).getByText('/root/main.rs')).toBeInTheDocument();
+    expect(within(header).getByText('File')).toBeInTheDocument();
+    expect(within(header).queryByText('main.rs')).toBeNull();
+    expect(container.querySelector('.dd-file-meta-strip')).toBeNull();
+    expect(screen.queryByText('.rs')).toBeNull();
+    expect(screen.queryByText('Read-only')).toBeNull();
   });
 
   it('loads the viewer lazily and renders the preview toolbar', async () => {
@@ -265,15 +269,17 @@ describe('FileDetailPanel', () => {
       binary: false,
     });
 
-    renderPanel({}, 'zh-CN');
+    const { container } = renderPanel({}, 'zh-CN');
+    const header = container.querySelector('.dd-file-head') as HTMLElement;
 
-    expect(await screen.findByText('main.rs')).toBeInTheDocument();
-    expect(screen.getByText('文件')).toBeInTheDocument();
-    expect(screen.getByText('大小')).toBeInTheDocument();
-    expect(screen.getByText('修改时间')).toBeInTheDocument();
-    expect(screen.getByText('扩展名')).toBeInTheDocument();
-    expect(screen.getByText('类型')).toBeInTheDocument();
-    expect(screen.getByText('只读')).toBeInTheDocument();
+    expect(within(header).getByText('/root/main.rs')).toBeInTheDocument();
+    expect(within(header).getByText('文件')).toBeInTheDocument();
+    expect(within(header).queryByText('main.rs')).toBeNull();
+    expect(screen.queryByText('大小')).toBeNull();
+    expect(screen.queryByText('修改时间')).toBeNull();
+    expect(screen.queryByText('扩展名')).toBeNull();
+    expect(screen.queryByText('类型')).toBeNull();
+    expect(screen.queryByText('只读')).toBeNull();
 
     // The provider syncs the standalone locale; put English back so the tests
     // that render without a provider keep seeing English.

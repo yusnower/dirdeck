@@ -35,12 +35,25 @@ notify = "8"
 globset = "0.4"
 uuid = { version = "1", features = ["v4"] }
 trash = "5.4"
+# CrabNebula drag 2.1.1 with GTK 0.19 and display-scaled macOS drag previews.
+drag = { path = "vendor/drag" }
 open = { version = "5.4.4", features = ["shellexecute-on-windows"] }
 portable-pty = "0.9.0"
+same-file = "1"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "FoundationErrors", "NSError", "NSFileManager", "NSPathUtilities", "NSString", "NSURL"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["WKWebView", "objc2-app-kit"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 codegen-units = 1
@@ -48,6 +61,3 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
-
-[dev-dependencies]
-tempfile = "3"

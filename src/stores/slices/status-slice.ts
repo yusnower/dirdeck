@@ -1,4 +1,5 @@
 import { ipc } from '@/lib/ipc';
+import type { DirEntry } from '@/lib/types';
 import { isPathInside } from '@/lib/paths';
 import { shallowEqual } from '../reconcile';
 import type { SliceCreator, StatusSlice } from './types';
@@ -17,10 +18,52 @@ const isGitMetaPath = (path: string) => /(^|[\\/])\.git([\\/]|$)/.test(path);
  */
 let statusCursor = 0;
 
+function supportsStatus(node?: DirEntry): boolean {
+  return Boolean(
+    node &&
+    (node.kind === 'repository' || node.kind === 'worktree' || node.kind === 'submodule') &&
+    !node.git?.prunable,
+  );
+}
+
 export const createStatusSlice: SliceCreator<StatusSlice> = (set, get) => {
   const inFlight = new Set<string>();
+  const fetchStatuses = async (rootId: string | null, paths: string[]) => {
+    const batch = paths.filter((path) => !inFlight.has(`${rootId}:${path}`));
+    if (batch.length === 0) return;
+    for (const path of batch) inFlight.add(`${rootId}:${path}`);
+    try {
+      const statuses = await ipc.getGitStatuses(batch);
+      if (get().activeRootId !== rootId) return;
+      set((state) => {
+        let next = state.statuses;
+        for (const status of statuses) {
+          if (shallowEqual(next[status.path], status)) continue;
+          if (next === state.statuses) next = { ...next };
+          next[status.path] = status;
+        }
+        return next === state.statuses ? state : { statuses: next };
+      });
+    } catch (error) {
+      console.error('Status refresh failed', error);
+    } finally {
+      for (const path of batch) inFlight.delete(`${rootId}:${path}`);
+    }
+  };
   return {
     statuses: {},
+
+    refreshRepoStatuses: async (paths) => {
+      const { activeRootId, nodes, scan } = get();
+      const batch: string[] = [];
+      for (const path of paths) {
+        if (supportsStatus(nodes[path]) && (!scan || isPathInside(path, scan.root.path))) {
+          batch.push(path);
+          if (batch.length === STATUS_EVENT_BATCH) break;
+        }
+      }
+      await fetchStatuses(activeRootId, batch);
+    },
 
     refreshStatuses: async (paths) => {
       const rootId = get().activeRootId;
@@ -28,13 +71,7 @@ export const createStatusSlice: SliceCreator<StatusSlice> = (set, get) => {
       const scan = get().scan;
       const candidates = new Set<string>();
       for (const node of Object.values(nodes)) {
-        if (
-          node.kind !== 'directory' &&
-          node.kind !== 'broken' &&
-          node.kind !== 'file' &&
-          node.kind !== 'bare' &&
-          !node.git?.prunable
-        ) {
+        if (supportsStatus(node)) {
           candidates.add(node.path);
         }
       }
@@ -90,26 +127,7 @@ export const createStatusSlice: SliceCreator<StatusSlice> = (set, get) => {
         }
         if (pool.length > 0) statusCursor = (statusCursor + STATUS_BATCH) % pool.length;
       }
-      batch = batch.filter((path) => !inFlight.has(`${rootId}:${path}`));
-      if (batch.length === 0) return;
-      for (const path of batch) inFlight.add(`${rootId}:${path}`);
-      try {
-        const statuses = await ipc.getGitStatuses(batch);
-        if (get().activeRootId !== rootId) return;
-        set((state) => {
-          let next = state.statuses;
-          for (const status of statuses) {
-            if (shallowEqual(next[status.path], status)) continue;
-            if (next === state.statuses) next = { ...next };
-            next[status.path] = status;
-          }
-          return next === state.statuses ? state : { statuses: next };
-        });
-      } catch (error) {
-        console.error('Status refresh failed', error);
-      } finally {
-        for (const path of batch) inFlight.delete(`${rootId}:${path}`);
-      }
+      await fetchStatuses(rootId, batch);
     },
   };
 };

@@ -16,7 +16,8 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 #[cfg(target_os = "macos")]
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
+use std::sync::OnceLock;
 
 /// The default application of the system: the one that opens a path when no
 /// program is named.
@@ -715,6 +716,10 @@ pub fn prepare_icon(path: &Path) -> AppResult<String> {
     if bytes.len() as u64 > MAX_ICON_FILE {
         return Err(AppError::invalid_argument("Choose a PNG under 8 MB"));
     }
+    decode_icon_png(&bytes)
+}
+
+fn decode_icon_png(bytes: &[u8]) -> AppResult<String> {
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
@@ -750,6 +755,159 @@ fn application_icon(path: &Path) -> Option<String> {
         let _ = path;
         None
     }
+}
+
+/// Read the icon installed with this computer's file manager. The image is
+/// obtained at runtime, so no operating-system artwork is bundled with DirDeck.
+pub fn file_manager_icon() -> Option<String> {
+    static ICON: OnceLock<Option<String>> = OnceLock::new();
+    ICON.get_or_init(load_file_manager_icon).clone()
+}
+
+fn load_file_manager_icon() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        return app_icon(Path::new("/System/Library/CoreServices/Finder.app"));
+    }
+    #[cfg(windows)]
+    {
+        let system_root = std::env::var_os("SystemRoot")?;
+        return windows::application_icon(&PathBuf::from(system_root).join("explorer.exe"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return linux_file_manager_icon();
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn linux_file_manager_icon() -> Option<String> {
+    // The default directory handler is a desktop-entry ID, not necessarily a
+    // fixed program such as Nautilus. Follow that entry's Icon key so KDE,
+    // GNOME, and other desktops can each supply their own installed artwork.
+    let output = Command::new("xdg-mime")
+        .args(["query", "default", "inode/directory"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let desktop_id = std::str::from_utf8(&output.stdout).ok()?.trim();
+    if !desktop_id.ends_with(".desktop") || desktop_id.contains('/') || desktop_id.contains('\\') {
+        return None;
+    }
+
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
+    let data_dirs: Vec<PathBuf> = std::env::var_os("XDG_DATA_DIRS")
+        .map(|dirs| std::env::split_paths(&dirs).collect())
+        .unwrap_or_else(|| vec!["/usr/local/share".into(), "/usr/share".into()]);
+    let mut app_dirs = Vec::new();
+    if let Some(data_home) = &data_home {
+        app_dirs.push(data_home.clone());
+    }
+    app_dirs.extend(data_dirs.iter().cloned());
+    let icon = app_dirs.iter().find_map(|dir| {
+        let desktop = dir.join("applications").join(desktop_id);
+        if !desktop.is_file() {
+            return None;
+        }
+        let mut file = fs::File::open(desktop).ok()?.take(256 * 1024 + 1);
+        let mut contents = String::new();
+        file.read_to_string(&mut contents).ok()?;
+        if contents.len() > 256 * 1024 {
+            return None;
+        }
+        desktop_entry_icon(&contents)
+    })?;
+    let icon_path = Path::new(&icon);
+    if icon_path.is_absolute() {
+        return linux_icon_image(icon_path);
+    }
+
+    let mut icon_dirs = Vec::new();
+    if let Some(home) = &home {
+        icon_dirs.push(home.join(".icons"));
+    }
+    if let Some(data_home) = &data_home {
+        icon_dirs.push(data_home.join("icons"));
+    }
+    icon_dirs.extend(data_dirs.iter().map(|dir| dir.join("icons")));
+    let mut themes = Vec::new();
+    if let Ok(theme) = std::env::var("XDG_ICON_THEME") {
+        if !theme.is_empty() && !theme.contains('/') && !theme.contains('\\') {
+            themes.push(theme);
+        }
+    }
+    themes.push("hicolor".into());
+    if icon.contains('/') || icon.contains('\\') {
+        return None;
+    }
+    let stem = icon.trim_end_matches(".png").trim_end_matches(".svg");
+    let filename = format!("{stem}.png");
+    for theme in &themes {
+        for root in &icon_dirs {
+            for subdir in [
+                "32x32/apps",
+                "48x48/apps",
+                "64x64/apps",
+                "scalable/apps",
+                "128x128/apps",
+                "16x16/apps",
+            ] {
+                if let Some(image) =
+                    linux_icon_image(&root.join(theme).join(subdir).join(&filename))
+                {
+                    return Some(image);
+                }
+            }
+        }
+    }
+    for root in &app_dirs {
+        if let Some(image) = linux_icon_image(&root.join("pixmaps").join(&filename)) {
+            return Some(image);
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn desktop_entry_icon(contents: &str) -> Option<String> {
+    let mut desktop_entry = false;
+    for line in contents.lines().map(str::trim) {
+        if line.starts_with('[') {
+            desktop_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if desktop_entry {
+            if let Some(value) = line.strip_prefix("Icon=") {
+                let value = value.trim();
+                if !value.is_empty() {
+                    return Some(value.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn linux_icon_image(path: &Path) -> Option<String> {
+    const MAX_ICON_FILE: u64 = 2 * 1024 * 1024;
+    if path.extension()?.to_str()? != "png" || !path.is_file() {
+        return None;
+    }
+    let mut file = fs::File::open(path).ok()?.take(MAX_ICON_FILE + 1);
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_ICON_FILE {
+        return None;
+    }
+    decode_icon_png(&bytes).ok()
 }
 
 /// The icon of a program, as a picture the window can show.
@@ -827,14 +985,11 @@ fn read_icon(bundle: &Path) -> Option<String> {
     for (path, _) in ordered {
         let bytes = fs::read(path).unwrap_or_default();
         let picture = match path.extension().and_then(|value| value.to_str()) {
-            Some("png") => Some(bytes),
+            Some("png") => Some(bytes.as_slice()),
             _ => icns_png(&bytes),
         };
-        if let Some(picture) = picture.as_deref().and_then(shrink) {
-            return Some(format!(
-                "data:image/png;base64,{}",
-                base64::engine::general_purpose::STANDARD.encode(picture)
-            ));
+        if let Some(icon) = picture.and_then(|png| decode_icon_png(png).ok()) {
+            return Some(icon);
         }
     }
     None
@@ -853,21 +1008,6 @@ fn stem_of(name: Option<&std::ffi::OsStr>) -> String {
         .unwrap_or_default()
 }
 
-/// Make a picture small enough for the menu.
-///
-/// The icons of the programs come in every size there is; the window only
-/// needs a small one, and a small one is quick to hand over.
-#[cfg(target_os = "macos")]
-fn shrink(png: &[u8]) -> Option<Vec<u8>> {
-    let picture = image::load_from_memory(png).ok()?;
-    let small = picture.resize(64, 64, image::imageops::FilterType::Lanczos3);
-    let mut out = Vec::new();
-    small
-        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
-        .ok()?;
-    Some(out)
-}
-
 /// The name of the icon file of a bundle, as its information says it.
 #[cfg(target_os = "macos")]
 fn bundle_icon_file(bundle: &Path) -> Option<String> {
@@ -879,12 +1019,12 @@ fn bundle_icon_file(bundle: &Path) -> Option<String> {
 /// smallest picture that is still sharp enough for the window is taken, so the
 /// icon of a program stays small.
 #[cfg(any(target_os = "macos", test))]
-fn icns_png(bytes: &[u8]) -> Option<Vec<u8>> {
+fn icns_png(bytes: &[u8]) -> Option<&[u8]> {
     if bytes.len() < 8 {
         return None;
     }
     let mut offset = 8;
-    let mut pictures: Vec<(u32, Vec<u8>)> = Vec::new();
+    let mut pictures = Vec::new();
     while offset + 8 <= bytes.len() {
         let length = u32::from_be_bytes([
             bytes[offset + 4],
@@ -898,7 +1038,7 @@ fn icns_png(bytes: &[u8]) -> Option<Vec<u8>> {
         let data = &bytes[offset + 8..offset + length];
         if data.starts_with(&[0x89, b'P', b'N', b'G']) && data.len() >= 24 {
             let width = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
-            pictures.push((width, data.to_vec()));
+            pictures.push((width, data));
         }
         offset += length;
     }
@@ -910,12 +1050,30 @@ fn icns_png(bytes: &[u8]) -> Option<Vec<u8>> {
         .filter(|(width, _)| *width <= wanted)
         .max_by_key(|(width, _)| *width)
         .or_else(|| pictures.iter().min_by_key(|(width, _)| *width))
-        .map(|(_, data)| data.clone())
+        .map(|(_, data)| *data)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reads_the_installed_finder_icon() {
+        if Path::new("/System/Library/CoreServices/Finder.app").is_dir() {
+            let icon = file_manager_icon().expect("Finder has an application icon");
+            assert!(icon.starts_with("data:image/png;base64,"));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reads_the_icon_only_from_a_desktop_entry_group() {
+        assert_eq!(
+            desktop_entry_icon("[Other]\nIcon=wrong\n[Desktop Entry]\nIcon=files\n"),
+            Some("files".into())
+        );
+    }
 
     #[test]
     fn a_missing_saved_application_stays_visible_and_is_not_rediscovered() {
@@ -990,7 +1148,8 @@ mod tests {
 
     #[test]
     fn takes_the_smallest_picture_of_an_icon_file() {
-        let png = icns_png(&icon_file()).expect("the icon file holds a picture");
+        let file = icon_file();
+        let png = icns_png(&file).expect("the icon file holds a picture");
         assert_eq!(&png[16..20], &32u32.to_be_bytes());
     }
 

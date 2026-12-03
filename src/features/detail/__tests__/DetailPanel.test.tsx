@@ -8,6 +8,7 @@ const { ipcMock, notifyMock } = vi.hoisted(() => ({
   ipcMock: {
     getRepoDetail: vi.fn(),
     getGitStatuses: vi.fn(),
+    listDir: vi.fn(),
   },
   notifyMock: vi.fn(),
 }));
@@ -57,13 +58,36 @@ beforeEach(() => {
   useAppStore.setState({
     selectedPath: null,
     selectedPaths: [],
+    folderViews: {},
+    children: {},
+    loading: {},
     terminalOpen: false,
     terminalRequest: null,
   });
   ipcMock.getGitStatuses.mockResolvedValue([]);
+  ipcMock.listDir.mockResolvedValue([]);
 });
 
 describe('the detail panel', () => {
+  it('shows only the repository path and kind in its header', async () => {
+    ipcMock.getRepoDetail.mockResolvedValue({
+      path: '/root/repo',
+      name: 'repo',
+      kind: 'repository',
+      git: null,
+      status: null,
+      family: null,
+      recentCommits: [],
+    });
+
+    const { container } = renderPanel('/root/repo');
+    await waitFor(() => expect(container.querySelector('.dd-git-detail-head')).not.toBeNull());
+    const header = container.querySelector('.dd-git-detail-head') as HTMLElement;
+    expect(within(header).getByText('/root/repo')).toBeInTheDocument();
+    expect(within(header).getByText('Repository')).toBeInTheDocument();
+    expect(within(header).queryByText('repo')).toBeNull();
+  });
+
   it('does not warn when the scan found no repository', async () => {
     ipcMock.getRepoDetail.mockRejectedValue({
       code: 'not_a_repository',
@@ -182,5 +206,29 @@ describe('active preview tab actions', () => {
     expect(pathActions.copyPath).toHaveBeenLastCalledWith(folder.path);
     fireEvent.click(within(toolbar).getByRole('button', { name: 'Open in terminal' }));
     expect(useAppStore.getState().terminalRequest?.cwd).toBe(folder.path);
+  });
+
+  it('targets the browsed subfolder inside a folder tab while keeping tree selection unchanged', async () => {
+    const folder = previewNode('/root/folder', 'directory');
+    const sub = previewNode('/root/folder/sub', 'directory');
+    renderPanel(folder.path, { [folder.path]: folder, [sub.path]: sub });
+    act(() => {
+      useAppStore.setState({ selectedPath: folder.path, selectedPaths: [folder.path] });
+      useAppStore.getState().browseFolderInTab(folder.path, sub.path);
+    });
+
+    const toolbar = screen.getByRole('region', { name: 'Preview toolbar' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Reveal' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Copy path' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Open in terminal' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Refresh folder' }));
+
+    expect(pathActions.revealPath).toHaveBeenLastCalledWith(sub.path);
+    expect(pathActions.copyPath).toHaveBeenLastCalledWith(sub.path);
+    expect(useAppStore.getState().terminalRequest?.cwd).toBe(sub.path);
+    expect(useAppStore.getState().selectedPath).toBe(folder.path);
+    await waitFor(() => {
+      expect(ipcMock.listDir).toHaveBeenCalledWith(sub.path);
+    });
   });
 });

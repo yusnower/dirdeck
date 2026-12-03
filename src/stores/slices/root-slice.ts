@@ -1,6 +1,10 @@
 import { ipc } from '@/lib/ipc';
 import { t, type MessageId } from '@/lib/i18n';
 import { reportError } from '@/lib/notify';
+import { isPathInside } from '@/lib/paths';
+import { pruneFolderViews } from '@/stores/folder-views';
+import { closeMatchingPreviews, EMPTY_PREVIEW_TABS, previewTabPaths } from '@/stores/preview-tabs';
+import { previewNodes } from './preview-slice';
 import { clearActiveRootId, readActiveRootId, writeActiveRootId } from '@/stores/persistence';
 import type { RootSlice, SliceCreator } from './types';
 
@@ -49,22 +53,51 @@ export const createRootSlice: SliceCreator<RootSlice> = (set, get) => ({
   removeRoot: async (id) => {
     try {
       await ipc.removeRoot(id);
-      const roots = get().roots.filter((root) => root.id !== id);
-      set({ roots });
+      const state = get();
+      const removed = state.roots.find((root) => root.id === id);
+      const roots = state.roots.filter((root) => root.id !== id);
+      const retainedScan = roots.some((root) => root.id === state.scan?.rootId) ? state.scan : null;
+      const stillReadable = [
+        ...roots.map((root) => root.path),
+        ...(retainedScan?.families.flatMap((family) =>
+          family.worktrees.map((worktree) => worktree.path),
+        ) ?? []),
+      ];
+      // External worktrees can remain accessible through another registered root.
+      const noLongerCovered = (path: string) =>
+        roots.length === 0 ||
+        Boolean(
+          removed &&
+          isPathInside(path, removed.path) &&
+          !stillReadable.some((scope) => isPathInside(path, scope)),
+        );
+      const previewTabs = closeMatchingPreviews(state.previewTabs, noLongerCovered);
+      set({
+        roots,
+        previewTabs,
+        folderViews: pruneFolderViews(state.folderViews, previewTabPaths(previewTabs)),
+      });
+      if (state.selectedPath && noLongerCovered(state.selectedPath))
+        get().selectPath(previewTabs.active);
       if (get().activeRootId === id) {
         const next = roots[0];
         if (next) {
           await get().selectRoot(next.id);
         } else {
           clearActiveRootId();
+          invalidateScan();
           set({
             activeRootId: null,
+            previewTabs: EMPTY_PREVIEW_TABS,
+            loading: {},
             nodes: {},
             children: {},
             expanded: {},
             selectedPath: null,
             selectedPaths: [],
             selectionAnchor: null,
+            folderViews: {},
+            treeFocusRequest: null,
             statuses: {},
             scan: null,
             scanning: false,
@@ -106,20 +139,28 @@ export const createRootSlice: SliceCreator<RootSlice> = (set, get) => ({
   selectRoot: async (id) => {
     invalidateScan();
     writeActiveRootId(id);
+    const state = get();
+    const pinned = state.previewTabs.pinned;
     set({
       activeRootId: id,
-      nodes: {},
+      previewTabs: { pinned, live: null, active: null },
+      nodes: previewNodes(state, pinned),
       children: {},
       expanded: {},
       loading: {},
       selectedPath: null,
       selectedPaths: [],
       selectionAnchor: null,
+      folderViews: pruneFolderViews(state.folderViews, pinned),
+      treeFocusRequest: null,
       statuses: {},
       scan: null,
       scanError: null,
     });
     await get().scanActive();
+    const current = get();
+    if (current.activeRootId !== id) return;
+    if (!current.previewTabs.active && current.scan) current.openPreviewTab(current.scan.root.path);
     ipc.touchRoot(id).catch(() => undefined);
   },
 });
@@ -139,6 +180,10 @@ export function invalidateScan(): void {
 
 export function nextScanToken(): number {
   scanToken += 1;
+  return scanToken;
+}
+
+export function currentScanToken(): number {
   return scanToken;
 }
 

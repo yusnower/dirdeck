@@ -210,7 +210,7 @@ Zustand store 由若干彼此独立的 slice 组合而成。每个 slice 负责�
 | `list_operations` | 最近的写操作历史 |
 | `open_file` | 用系统默认应用打开文件 |
 | `open_url` | 打开渲染文档中的 http(s) 或 mailto 链接 |
-| `trash_path` | 把某个路径移到系统废纸篓 |
+| `trash_path` | 优先移入系统废纸篓，返回实际结果 `trashed` 或 `deleted` |
 | `read_file_preview` | 为应用内预览读取文件（512 KB 上限） |
 | `read_image_preview` | 为内联显示读取图片（8 MB 上限） |
 | `read_pdf_preview` | 为应用内查看器读取 PDF（32 MB 上限） |
@@ -221,6 +221,9 @@ Zustand store 由若干彼此独立的 slice 组合而成。每个 slice 负责�
 | `open_with_app` | 使用指定应用打开路径 |
 | `create_directory` | 新建一个文件夹 |
 | `rename_path` | 重命名文件或目录 |
+| `move_path` | 移动条目到目标目录，遇到同名条目时返回错误 |
+| `start_file_drag` | 用真实文件路径和条目预览图启动系统拖拽 |
+| `file_drag_viewport_origin` | 在 macOS 上读取网页可视区域的原点，用于拖拽命中 |
 | `duplicate_path` | 创建文件或目录的副本 |
 | `force_delete_path` | 永久删除，不经过废纸篓，也不做 Git 预检 |
 | `terminal_open` | 在某个目录启动 shell 并挂接一个 pty 会话 |
@@ -289,8 +292,8 @@ Zustand store 由若干彼此独立的 slice 组合而成。每个 slice 负责�
 
 ### 文件与 Git 写操作
 
-- **目录树删除**：普通文件和目录移入系统废纸篓；linked worktree 先做预检，再通过 `git worktree remove` 删除。删除包含工作树的父目录时，先移除其中的工作树。已注册根目录及其父目录不能从目录树中删除。
-- **强制删除**：需要显式确认，绕过 Git 预检，永久删除目标；强制移除 linked worktree 后会尽力执行 `git worktree prune`。
+- **从目录树删除条目**时，先检查选中目录及其子目录中的关联工作树，然后将整个条目移入系统废纸篓。用户可以在 Git 清理元数据前将工作树恢复到原路径。仅在系统明确报告不支持废纸篓时才回退到永久删除，其他错误会显示给用户。注册根目录及其父目录受到保护。
+- **勾选强制永久删除**会跳过 Git 预检。永久删除关联工作树后，仅在双向路径仍能确认归属时才清理该工作树的管理元数据。删除符号链接只移除链接本身。
 - **工作树删除**：未提交改动（包括 submodule 改动）会阻止常规删除。已锁定的工作树自动解锁，未推送的提交允许删除且分支会保留。工作树移除界面始终传入 `force: false`，将来调用后端强制移除分支时须提供自己的确认步骤。
 - **丢弃改动**：用 `git restore` 还原已跟踪文件，丢弃的修改无法通过应用恢复；未跟踪文件移入系统废纸篓。
 - **分支删除**：默认使用 `git branch -d`，显式选择强制删除后才使用 `-D`。

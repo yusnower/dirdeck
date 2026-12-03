@@ -93,6 +93,8 @@ beforeEach(() => {
     selectedPaths: [],
     selectionAnchor: null,
     previewTabs: { pinned: [], live: null, active: null },
+    folderViews: {},
+    treeFocusRequest: null,
     statuses: {},
     scan: null,
     scanning: false,
@@ -318,6 +320,55 @@ describe('loadDir', () => {
 });
 
 describe('removeNode', () => {
+  it('coalesces metadata refreshes after successive file operations', async () => {
+    let firstScan!: (scan: ScanSummary) => void;
+    const summary = scanSummary('/root');
+    ipcMock.scanRoot
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            firstScan = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ ...summary, repos: 2 });
+    useAppStore.setState({ activeRootId: 'root-1', scan: summary });
+    const { scanMetadataInPlace } = useAppStore.getState();
+    const pending = [scanMetadataInPlace(), scanMetadataInPlace(), scanMetadataInPlace()];
+    expect(ipcMock.scanRoot).toHaveBeenCalledOnce();
+    firstScan(summary);
+    await Promise.all(pending);
+    expect(ipcMock.scanRoot).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().scan?.repos).toBe(2);
+  });
+
+  it('removes a batch in one update and counts an overlapping subtree once', () => {
+    const root = entry('/root', { repoCount: 2 });
+    const a = entry('/root/a', { repoCount: 1 });
+    const nested = entry('/root/a/repo', { repoCount: 1 });
+    const b = entry('/root/b', { repoCount: 1 });
+    const keep = entry('/root/keep');
+    useAppStore.setState({
+      scan: { ...scanSummary('/root'), repos: 2 },
+      nodes: Object.fromEntries([root, a, nested, b, keep].map((node) => [node.path, node])),
+      children: { '/root': [a.path, b.path, keep.path], [a.path]: [nested.path] },
+      previewTabs: { pinned: [keep.path, nested.path], live: b.path, active: b.path },
+      selectedPaths: [b.path],
+      selectedPath: b.path,
+      selectionAnchor: b.path,
+    });
+    const changed = vi.fn();
+    const stop = useAppStore.subscribe(changed);
+    useAppStore.getState().removeDeletedPaths([a.path, nested.path, b.path]);
+    stop();
+    const state = useAppStore.getState();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(state.nodes[root.path].repoCount).toBe(0);
+    expect(state.scan?.repos).toBe(0);
+    expect(state.children[root.path]).toEqual([keep.path]);
+    expect(state.selectedPaths).toEqual([keep.path]);
+    expect(state.previewTabs).toEqual({ pinned: [keep.path], live: null, active: keep.path });
+  });
+
   it('drops the subtree and clears a selection inside it', () => {
     useAppStore.setState({
       nodes: {
@@ -527,6 +578,26 @@ describe('background refresh stability', () => {
     expect(useAppStore.getState().children).toBe(children);
   });
 
+  it('waits for a shared directory load and coalesces forced refreshes into a fresh read', async () => {
+    let finish!: (entries: DirEntry[]) => void;
+    ipcMock.listDir.mockImplementationOnce(
+      () =>
+        new Promise<DirEntry[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    ipcMock.listDir.mockResolvedValueOnce([entry('/root/final')]);
+    useAppStore.setState({ nodes: { '/root': entry('/root') }, scan: scanSummary('/root') });
+    const first = useAppStore.getState().loadDir('/root');
+    const second = useAppStore.getState().loadDir('/root', true);
+    const third = useAppStore.getState().loadDir('/root', true);
+    finish([entry('/root/stale')]);
+    await Promise.all([first, second, third]);
+    expect(ipcMock.listDir).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().children['/root']).toEqual(['/root/final']);
+    expect(useAppStore.getState().nodes['/root/stale']).toBeUndefined();
+  });
+
   it('ignores a directory response after switching roots', async () => {
     let finish!: (entries: DirEntry[]) => void;
     ipcMock.listDir.mockImplementationOnce(
@@ -579,5 +650,172 @@ describe('background refresh stability', () => {
     ipcMock.getGitStatuses.mockResolvedValue([{ ...previous }]);
     await useAppStore.getState().refreshStatuses();
     expect(useAppStore.getState().statuses).toBe(statuses);
+  });
+});
+
+describe('folder views and locatePathInTree', () => {
+  it('browses subfolders and selects entries without altering left tree selection or expansion', () => {
+    useAppStore.getState().selectPath('/root/a');
+    useAppStore.setState({ expanded: { '/root': true } });
+
+    useAppStore.getState().browseFolderInTab('/root/a', '/root/a/sub');
+    useAppStore.getState().selectFolderEntryInTab('/root/a', '/root/a/sub/file.ts');
+
+    const state = useAppStore.getState();
+    expect(state.selectedPath).toBe('/root/a');
+    expect(state.expanded).toEqual({ '/root': true });
+    expect(state.folderViews['/root/a']).toMatchObject({
+      currentPath: '/root/a/sub',
+      selectedEntryPath: '/root/a/sub/file.ts',
+    });
+
+    useAppStore.getState().stepFolderHistoryInTab('/root/a', -1);
+    expect(useAppStore.getState().folderViews['/root/a']?.currentPath).toBe('/root/a');
+    expect(useAppStore.getState().selectedPath).toBe('/root/a');
+  });
+
+  it('prunes folderViews when live tab switches or pinned tab closes', () => {
+    useAppStore.getState().selectPath('/root/a');
+    useAppStore.getState().browseFolderInTab('/root/a', '/root/a/sub');
+    useAppStore.getState().selectPath('/root/b');
+    expect(useAppStore.getState().folderViews['/root/a']).toBeUndefined();
+
+    useAppStore.getState().browseFolderInTab('/root/b', '/root/b/sub');
+    useAppStore.getState().togglePreviewTabPin('/root/b');
+    useAppStore.getState().selectPath('/root/c');
+    expect(useAppStore.getState().folderViews['/root/b']?.currentPath).toBe('/root/b/sub');
+
+    useAppStore.getState().closePreviewTab('/root/b');
+    expect(useAppStore.getState().folderViews['/root/b']).toBeUndefined();
+  });
+
+  it('reconciles folderViews when removeNode drops a browsed path', () => {
+    useAppStore.setState({
+      nodes: {
+        '/root': entry('/root'),
+        '/root/a': entry('/root/a'),
+        '/root/a/sub': entry('/root/a/sub'),
+      },
+      children: { '/root': ['/root/a'], '/root/a': ['/root/a/sub'] },
+      previewTabs: { pinned: [], live: '/root/a', active: '/root/a' },
+      folderViews: {
+        '/root/a': {
+          currentPath: '/root/a/sub',
+          selectedEntryPath: '/root/a/sub',
+          history: ['/root/a', '/root/a/sub'],
+          historyIndex: 1,
+        },
+      },
+    });
+
+    useAppStore.getState().removeNode('/root/a/sub');
+    expect(useAppStore.getState().folderViews['/root/a']).toEqual({
+      currentPath: '/root/a',
+      selectedEntryPath: null,
+      history: ['/root/a'],
+      historyIndex: 0,
+    });
+  });
+
+  it('keeps pinned file and folder types on root switch and closes only removed-root tabs', async () => {
+    const file = entry('/first/file.txt', { kind: 'file' });
+    const folder = entry('/first/folder');
+    const inner = entry('/first/folder/inner');
+    const nested = entry('/first/nested/keep.txt', { kind: 'file' });
+    useAppStore.setState({
+      roots: [root('first', '/first'), root('second', '/second'), root('nested', '/first/nested')],
+      activeRootId: 'first',
+      scan: scanSummary('/first'),
+      nodes: Object.fromEntries([file, folder, inner, nested].map((node) => [node.path, node])),
+      previewTabs: {
+        pinned: [file.path, folder.path, nested.path],
+        live: '/first/unpinned',
+        active: file.path,
+      },
+    });
+    useAppStore.getState().browseFolderInTab(folder.path, inner.path);
+    ipcMock.scanRoot.mockResolvedValue(scanSummary('/second'));
+    ipcMock.listDir.mockResolvedValue([]);
+    ipcMock.touchRoot.mockResolvedValue(undefined);
+    await useAppStore.getState().selectRoot('second');
+    const next = useAppStore.getState();
+    expect(next.previewTabs).toEqual({
+      pinned: [file.path, folder.path, nested.path],
+      live: '/second',
+      active: '/second',
+    });
+    expect(next.nodes[file.path]).toBe(file);
+    expect(next.nodes[inner.path]).toBe(inner);
+    expect(next.folderViews[folder.path]?.currentPath).toBe(inner.path);
+    expect(next.nodes['/first/unpinned']).toBeUndefined();
+    await next.removeRoot('first');
+    expect(useAppStore.getState().previewTabs).toEqual({
+      pinned: [nested.path],
+      live: '/second',
+      active: '/second',
+    });
+    expect(useAppStore.getState().folderViews[folder.path]).toBeUndefined();
+  });
+
+  it('waits for a list already in flight and ignores a vanished locate target', async () => {
+    let finish!: (entries: DirEntry[]) => void;
+    ipcMock.listDir.mockImplementationOnce(
+      () =>
+        new Promise<DirEntry[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    useAppStore.setState({
+      activeRootId: 'root-1',
+      scan: scanSummary('/root'),
+      nodes: { '/root': entry('/root'), '/root/a': entry('/root/a') },
+      children: { '/root': ['/root/a'] },
+      selectedPath: '/root',
+      selectedPaths: ['/root'],
+    });
+    const read = useAppStore.getState().loadDir('/root/a');
+    const locate = useAppStore.getState().locatePathInTree('/root/a/new');
+    await Promise.resolve();
+    expect(useAppStore.getState().selectedPath).toBe('/root');
+    finish([entry('/root/a/new')]);
+    await Promise.all([read, locate]);
+    expect(useAppStore.getState().selectedPath).toBe('/root/a/new');
+    await useAppStore.getState().locatePathInTree('/root/a/gone');
+    expect(useAppStore.getState().selectedPath).toBe('/root/a/new');
+  });
+
+  it('locatePathInTree expands collapsed ancestors, clears blocking filters, and selects target', async () => {
+    ipcMock.listDir.mockImplementation(async (dir: string) => {
+      if (dir === '/root/a') return [entry('/root/a/b', { hasChildren: true })];
+      if (dir === '/root/a/b') return [entry('/root/a/b/target')];
+      return [];
+    });
+    useAppStore.setState({
+      activeRootId: 'root-1',
+      scan: scanSummary('/root'),
+      nodes: {
+        '/root': entry('/root', { hasChildren: true }),
+        '/root/a': entry('/root/a', { hasChildren: true }),
+      },
+      children: { '/root': ['/root/a'] },
+      expanded: { '/root': true },
+      search: 'unrelated',
+      filter: 'repositories',
+      selectedPath: '/root',
+      selectedPaths: ['/root'],
+    });
+    useAppStore.getState().browseFolderInTab('/root/a', '/root/a/b/target');
+
+    await useAppStore.getState().locatePathInTree('/root/a/b/target');
+
+    const state = useAppStore.getState();
+    expect(state.expanded['/root/a']).toBe(true);
+    expect(state.expanded['/root/a/b']).toBe(true);
+    expect(state.search).toBe('');
+    expect(state.filter).toBe('all');
+    expect(state.selectedPath).toBe('/root/a/b/target');
+    expect(state.previewTabs.active).toBe('/root/a/b/target');
+    expect(state.treeFocusRequest?.path).toBe('/root/a/b/target');
+    expect(state.treeFocusRequest?.nonce).toBeGreaterThan(0);
   });
 });

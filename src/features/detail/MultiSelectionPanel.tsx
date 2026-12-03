@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { ActionIcon, Badge, Button, Group, Stack, Text, Tooltip } from '@mantine/core';
-import { IconAlertTriangle, IconCopy, IconTrash, IconX } from '@tabler/icons-react';
+import { IconCopy, IconTrash, IconX } from '@tabler/icons-react';
 import { useAppStore } from '@/stores/app-store';
 import { useI18n } from '@/lib/i18n';
 import { copyText } from '@/lib/actions';
 import { KindIcon } from '@/components/KindIcon';
 import type { DirEntry } from '@/lib/types';
 import { BatchDeleteDialog } from '@/features/tree/BatchDeleteDialog';
-import { ForceDeleteDialog } from '@/features/tree/ForceDeleteDialog';
 
 const messages = {
   selection: 'multiSelectionPanel.selection',
@@ -18,7 +17,6 @@ const messages = {
   selectionHint: 'multiSelectionPanel.selectionHint',
   copyPaths: 'multiSelectionPanel.copyPaths',
   removeSelected: 'multiSelectionPanel.removeSelected',
-  forceDelete: 'multiSelectionPanel.forceDelete',
   showingFirst: 'multiSelectionPanel.showingFirst',
 } as const;
 
@@ -26,9 +24,7 @@ export function MultiSelectionPanel({ paths }: { paths: string[] }) {
   const nodes = useAppStore((state) => state.nodes);
   const selectPath = useAppStore((state) => state.selectPath);
   const [batchOpen, setBatchOpen] = useState(false);
-  const [forceOpen, setForceOpen] = useState(false);
   const [batchTargets, setBatchTargets] = useState<DirEntry[] | null>(null);
-  const [forceTargets, setForceTargets] = useState<DirEntry[] | null>(null);
   const { t } = useI18n();
   const items = paths.map((path) => nodes[path]).filter((node) => Boolean(node));
 
@@ -95,18 +91,6 @@ export function MultiSelectionPanel({ paths }: { paths: string[] }) {
             >
               {t(messages.removeSelected)}
             </Button>
-            <Button
-              size="xs"
-              color="red"
-              variant="outline"
-              leftSection={<IconAlertTriangle size={12} />}
-              onClick={() => {
-                setForceTargets(items);
-                setForceOpen(true);
-              }}
-            >
-              {t(messages.forceDelete)}
-            </Button>
           </Group>
           <div className="dd-multi-list">
             {items.slice(0, 200).map((node) => (
@@ -133,10 +117,6 @@ export function MultiSelectionPanel({ paths }: { paths: string[] }) {
       <BatchDeleteDialog
         nodes={batchOpen ? batchTargets : null}
         onClose={() => setBatchOpen(false)}
-      />
-      <ForceDeleteDialog
-        nodes={forceOpen ? forceTargets : null}
-        onClose={() => setForceOpen(false)}
       />
     </div>
   );

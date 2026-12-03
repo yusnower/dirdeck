@@ -1,5 +1,10 @@
 import type { DirEntry } from '@/lib/types';
 
+/** A directory can contain repositories. HEAD and config also identify a bare repository. */
+export function mayChangeRepositoryLayout(entry: DirEntry | undefined): boolean {
+  return !entry || entry.kind !== 'file' || /^(HEAD|config)$/i.test(entry.name);
+}
+
 export function shallowEqual<T extends object>(
   a: T | null | undefined,
   b: T | null | undefined,

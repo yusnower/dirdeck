@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand';
+import type { FolderViewState } from '@/stores/folder-views';
 import type { PreviewTabState } from '@/stores/preview-tabs';
 import type {
   DirEntry,
@@ -39,16 +40,19 @@ export interface TreeSlice {
   scan: ScanSummary | null;
   scanning: boolean;
   scanError: string | null;
+  treeFocusRequest: { path: string; nonce: number } | null;
 
   scanActive: () => Promise<void>;
   scanMetadataInPlace: () => Promise<void>;
   loadDir: (path: string, force?: boolean, silent?: boolean) => Promise<void>;
   toggle: (path: string) => Promise<void>;
   setExpanded: (path: string, expanded: boolean) => Promise<void>;
+  locatePathInTree: (path: string) => Promise<void>;
   collapseAll: () => void;
   removeNode: (path: string) => void;
   /** Remove a path the app has just deleted, with the tabs that show it. */
   removeDeletedPath: (path: string) => void;
+  removeDeletedPaths: (paths: string[]) => void;
   reloadExpanded: () => Promise<void>;
   refreshFromFs: (paths: string[]) => Promise<void>;
 }
@@ -66,12 +70,16 @@ export interface SelectionSlice {
 export interface StatusSlice {
   statuses: Record<string, GitStatus>;
 
+  /** Refresh only the listed entries, without traversing unrelated repositories. */
+  refreshRepoStatuses: (paths: string[]) => Promise<void>;
   refreshStatuses: (paths?: string[]) => Promise<void>;
 }
 
 export interface PreviewSlice {
   /** The tabs of the right-hand panel. */
   previewTabs: PreviewTabState;
+  /** Per-tab independent folder navigation state. */
+  folderViews: Record<string, FolderViewState>;
 
   /** Open a path: it takes the preview slot unless it is already pinned. */
   openPreviewTab: (path: string) => void;
@@ -79,6 +87,14 @@ export interface PreviewSlice {
   togglePreviewTabPin: (path: string) => void;
   /** Close a tab. */
   closePreviewTab: (path: string) => void;
+  /** Navigate into a directory inside a folder tab without moving the tree selection. */
+  browseFolderInTab: (tabPath: string, targetPath: string) => void;
+  /** Highlight an entry inside a folder tab without moving the tree selection. */
+  selectFolderEntryInTab: (tabPath: string, entryPath: string | null) => void;
+  /** Step back or forward in a folder tab's navigation history. */
+  stepFolderHistoryInTab: (tabPath: string, delta: -1 | 1) => void;
+  /** Reset a folder tab back to its root path. */
+  resetFolderViewInTab: (tabPath: string) => void;
 }
 
 export interface UiSlice {

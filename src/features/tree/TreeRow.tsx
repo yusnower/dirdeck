@@ -6,6 +6,7 @@ import { repoNameFromCommon } from '@/lib/format';
 import { useI18n, type MessageId } from '@/lib/i18n';
 import { DirtyDot, LockIcon } from '@/components/Badges';
 import { KindIcon } from '@/components/KindIcon';
+import { armFileDrag, continueFileDrag, disarmFileDrag } from './file-drag';
 
 const messages = {
   collapseName: 'treeRow.collapseName',
@@ -88,6 +89,11 @@ export const TreeRow = memo(function TreeRow({
       aria-selected={selected}
       aria-expanded={node.hasChildren ? expanded : undefined}
       title={node.path}
+      data-dirdeck-drop-path={node.kind !== 'file' && !node.isSymlink ? node.path : undefined}
+      onPointerDown={(event) => armFileDrag(event, node.path)}
+      onPointerMove={(event) => continueFileDrag(event, node.path)}
+      onPointerUp={(event) => disarmFileDrag(event, node.path)}
+      onPointerCancel={(event) => disarmFileDrag(event, node.path)}
       onClick={(event) => onSelect(node, event)}
       onDoubleClick={() => {
         if (node.kind === 'file') onOpenFile(node);

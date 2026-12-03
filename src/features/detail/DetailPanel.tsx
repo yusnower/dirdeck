@@ -14,7 +14,6 @@ import {
   Stack,
   Tabs,
   Text,
-  ThemeIcon,
   Tooltip,
 } from '@mantine/core';
 import {
@@ -24,7 +23,6 @@ import {
   IconCopy,
   IconExternalLink,
   IconFolderOpen,
-  IconGitBranch,
   IconLink,
   IconRefresh,
   IconTerminal2,
@@ -37,12 +35,12 @@ import { errorMessage, ipc, normalizeError } from '@/lib/ipc';
 import { formatRelative, formatTimestamp, kindColor, kindLabel, shortHash } from '@/lib/format';
 import { copyPath, openFile, revealPath } from '@/lib/actions';
 import { dirname } from '@/lib/paths';
-import type { DirEntry } from '@/lib/types';
-import { KindIcon } from '@/components/KindIcon';
+import { FileManagerIcon } from '@/components/FileManagerIcon';
 import { AheadBehind, BranchBadge, WorktreeCountBadge } from '@/components/Badges';
 import { EmptyState } from '@/components/EmptyState';
 import { LazyFallback } from '@/components/LazyFallback';
 import { FileDetailPanel } from '@/features/files/FileDetailPanel';
+import { FolderDetailPanel } from './FolderDetailPanel';
 import { MultiSelectionPanel } from './MultiSelectionPanel';
 import { PreviewTabBar } from './PreviewTabBar';
 import { GitToolbar } from '@/features/git/GitToolbar';
@@ -82,6 +80,7 @@ const messages = {
   openInTerminal: 'detailPanel.openInTerminal',
   openInTerminalAction: 'detailPanel.openInTerminalAction',
   refreshDetails: 'detailPanel.refreshDetails',
+  refreshFolder: 'detailPanel.refreshFolder',
   pathNoLongerExists: 'detailPanel.pathNoLongerExists',
   pathRemovedNotification: 'detailPanel.pathRemovedNotification',
   selectDirectory: 'detailPanel.selectDirectory',
@@ -137,60 +136,32 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function NodeInfo({ node }: { node: DirEntry }) {
-  const { locale, t } = useI18n();
-  return (
-    <div className="dd-section">
-      <div className="dd-section-head">
-        <Text size="xs" fw={600}>
-          {t(messages.folderSection)}
-        </Text>
-      </div>
-      <Box p={10}>
-        <SimpleGrid cols={2} spacing={10} verticalSpacing={6}>
-          <Stat label={t(messages.repositoriesBelow)}>{node.repoCount}</Stat>
-          <Stat label={t(messages.linkedWorktreesBelow)}>{node.worktreeCount}</Stat>
-          <Stat label={t(messages.symlink)}>
-            {node.isSymlink ? t(messages.yes) : t(messages.no)}
-          </Stat>
-          <Stat label={t(messages.modified)}>{formatTimestamp(node.mtimeMs / 1000, locale)}</Stat>
-        </SimpleGrid>
-      </Box>
-      {node.kind === 'broken' && (
-        <Alert
-          color="red"
-          variant="light"
-          title={t(messages.brokenGitLink)}
-          icon={<IconAlertCircle size={15} />}
-          m="sm"
-          mt={0}
-        >
-          <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}>
-            {node.git?.brokenReason ?? t(messages.brokenGitLinkFallback)}
-          </Text>
-        </Alert>
-      )}
-    </div>
-  );
-}
-
 type GitTab = 'overview' | 'changes' | 'log' | 'branches' | 'stash';
 
 /**
  * Actions for the active preview tab, fixed at the right edge of its tab bar.
  *
  * The actions depend on what the active tab shows: a file can be opened with
- * the default application, a folder can be opened in a terminal.
+ * the default application, a folder can be opened in a terminal or refreshed.
  */
 function DetailActions({ path }: { path: string | null }) {
-  const node = useAppStore((state) => (path ? state.nodes[path] : undefined));
+  const platform = useAppStore((state) => state.runtime?.platform);
+  const folderView = useAppStore((state) => (path ? state.folderViews[path] : undefined));
+  const effectivePath = folderView?.currentPath ?? path;
+  const tabNode = useAppStore((state) => (path ? state.nodes[path] : undefined));
+  const effectiveNode = useAppStore((state) =>
+    effectivePath ? state.nodes[effectivePath] : undefined,
+  );
   const queryClient = useQueryClient();
   const openTerminalAt = useAppStore((state) => state.openTerminalAt);
+  const loadDir = useAppStore((state) => state.loadDir);
+  const refreshRepoStatuses = useAppStore((state) => state.refreshRepoStatuses);
   const { t } = useI18n();
-  const isFile = node?.kind === 'file';
-  const isGit = node ? GIT_KINDS.has(node.kind) : Boolean(path);
+  const isFile = effectiveNode?.kind === 'file';
+  const isFolderTab = Boolean(tabNode && tabNode.kind !== 'file' && !GIT_KINDS.has(tabNode.kind));
+  const isGit = !isFolderTab && (tabNode ? GIT_KINDS.has(tabNode.kind) : Boolean(path));
 
-  if (!path) return null;
+  if (!effectivePath) return null;
 
   return (
     <Group gap={1} wrap="nowrap" role="group" aria-label={t(messages.currentTabActions)}>
@@ -199,19 +170,27 @@ function DetailActions({ path }: { path: string | null }) {
           <ActionIcon
             size={22}
             aria-label={t(messages.openFile)}
-            onClick={() => void openFile(path)}
+            onClick={() => void openFile(effectivePath)}
           >
             <IconExternalLink size={13} />
           </ActionIcon>
         </Tooltip>
       )}
       <Tooltip label={t(messages.reveal)}>
-        <ActionIcon size={22} aria-label={t(messages.reveal)} onClick={() => void revealPath(path)}>
-          <IconFolderOpen size={13} />
+        <ActionIcon
+          size={22}
+          aria-label={t(messages.reveal)}
+          onClick={() => void revealPath(effectivePath)}
+        >
+          <FileManagerIcon platform={platform} size={13} />
         </ActionIcon>
       </Tooltip>
       <Tooltip label={t(messages.copyPath)}>
-        <ActionIcon size={22} aria-label={t(messages.copyPath)} onClick={() => void copyPath(path)}>
+        <ActionIcon
+          size={22}
+          aria-label={t(messages.copyPath)}
+          onClick={() => void copyPath(effectivePath)}
+        >
           <IconCopy size={13} />
         </ActionIcon>
       </Tooltip>
@@ -219,11 +198,27 @@ function DetailActions({ path }: { path: string | null }) {
         <ActionIcon
           size={22}
           aria-label={t(messages.openInTerminalAction)}
-          onClick={() => openTerminalAt(isFile ? dirname(path) : path)}
+          onClick={() => openTerminalAt(isFile ? dirname(effectivePath) : effectivePath)}
         >
           <IconTerminal2 size={13} />
         </ActionIcon>
       </Tooltip>
+      {isFolderTab && (
+        <Tooltip label={t(messages.refreshFolder)}>
+          <ActionIcon
+            size={22}
+            aria-label={t(messages.refreshFolder)}
+            onClick={() => {
+              void loadDir(effectivePath, true).then(() => {
+                const state = useAppStore.getState();
+                void refreshRepoStatuses(state.children[effectivePath] ?? []);
+              });
+            }}
+          >
+            <IconRefresh size={13} />
+          </ActionIcon>
+        </Tooltip>
+      )}
       {isGit && (
         <Tooltip label={t(messages.refreshDetails)}>
           <ActionIcon
@@ -232,8 +227,8 @@ function DetailActions({ path }: { path: string | null }) {
             onClick={() => {
               void queryClient
                 .fetchQuery({
-                  queryKey: ['repoDetail', path],
-                  queryFn: () => ipc.getRepoDetail(path, true),
+                  queryKey: ['repoDetail', effectivePath],
+                  queryFn: () => ipc.getRepoDetail(effectivePath, true),
                   staleTime: 0,
                   retry: false,
                 })
@@ -331,33 +326,7 @@ function DetailContent({ path }: { path: string | null }) {
   }
 
   if (node && !GIT_KINDS.has(node.kind)) {
-    return (
-      <div className="dd-detail-scroll">
-        <Group justify="space-between" align="flex-start" wrap="nowrap" mb="sm">
-          <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
-            <KindIcon node={node} size={20} />
-            <div style={{ minWidth: 0 }}>
-              <Text size="md" fw={600} truncate>
-                {node.name}
-              </Text>
-              <Badge
-                size="xs"
-                variant="light"
-                color={kindColor(node.kind)}
-                radius="sm"
-                styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
-              >
-                {kindLabel(node.kind, locale)}
-              </Badge>
-            </div>
-          </Group>
-        </Group>
-        <Text className="dd-path" mb="md" title={path}>
-          {path}
-        </Text>
-        <NodeInfo node={node} />
-      </div>
-    );
+    return <FolderDetailPanel key={node.path} tabPath={node.path} />;
   }
 
   if (query.isLoading) {
@@ -447,47 +416,34 @@ function DetailContent({ path }: { path: string | null }) {
   return (
     <>
       <div className="dd-git-detail-head">
-        <div>
-          <Group gap={8} align="flex-start" wrap="nowrap">
-            {node ? (
-              <KindIcon node={node} size={18} />
-            ) : (
-              <ThemeIcon size={20} radius="sm" variant="light" color="indigo">
-                <IconGitBranch size={13} />
-              </ThemeIcon>
-            )}
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <Group gap={6} wrap="nowrap">
-                <Text size="sm" fw={650} truncate>
-                  {detail.name}
-                </Text>
-                <Badge
-                  size="xs"
-                  variant="light"
-                  color={kindColor(detail.kind)}
-                  radius="sm"
-                  styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
-                >
-                  {kindLabel(detail.kind, locale)}
-                </Badge>
-                {detail.kind === 'worktree' && (
-                  <Badge
-                    size="xs"
-                    variant="outline"
-                    color="gray"
-                    radius="sm"
-                    styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
-                  >
-                    {t(messages.linkedBadge)}
-                  </Badge>
-                )}
-              </Group>
-              <Text className="dd-path" title={detail.path}>
-                {detail.path}
-              </Text>
-            </div>
-          </Group>
-        </div>
+        <Group gap={6} wrap="nowrap" style={{ width: '100%', minWidth: 0 }}>
+          <Text className="dd-path" title={detail.path} style={{ flex: '1 1 0', minWidth: 0 }}>
+            {detail.path}
+          </Text>
+          {detail.kind === 'worktree' && (
+            <Badge
+              size="xs"
+              variant="outline"
+              color="gray"
+              radius="sm"
+              styles={{
+                root: { flex: '0 0 auto' },
+                label: { textTransform: 'none', fontSize: 9.5 },
+              }}
+            >
+              {t(messages.linkedBadge)}
+            </Badge>
+          )}
+          <Badge
+            size="xs"
+            variant="light"
+            color={kindColor(detail.kind)}
+            radius="sm"
+            styles={{ root: { flex: '0 0 auto' }, label: { textTransform: 'none', fontSize: 9.5 } }}
+          >
+            {kindLabel(detail.kind, locale)}
+          </Badge>
+        </Group>
       </div>
 
       <Tabs

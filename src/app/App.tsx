@@ -41,6 +41,7 @@ import { AppHeader } from '@/components/AppHeader';
 import { StatusBar } from '@/components/StatusBar';
 import { EmptyState } from '@/components/EmptyState';
 import { Workspace } from './Workspace';
+import { FileDragController } from '@/features/tree/file-drag';
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })),
 );
@@ -556,6 +557,7 @@ export function App() {
       <Notifications position="bottom-right" limit={4} />
       <ModalsProvider modalProps={{ closeButtonProps: { 'aria-label': t('common.close') } }}>
         <QueryClientProvider client={queryClient}>
+          <FileDragController />
           <AppView />
         </QueryClientProvider>
       </ModalsProvider>

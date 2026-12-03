@@ -591,6 +591,12 @@ export function FileTypeIcon({ name, size = 15 }: { name: string; size?: number 
   const visual = specialVisual(lower) ?? EXTENSIONS[fileExtension(lower)] ?? TEXT;
 
   if (visual.type === 'badge') {
+    const fontSize =
+      visual.text.length >= 3
+        ? Math.max(6, Math.round(size * 0.34))
+        : visual.text.length === 2
+          ? Math.max(6, Math.round(size * 0.42))
+          : Math.max(7, Math.round(size * 0.5));
     return (
       <span
         className="dd-file-badge"
@@ -602,7 +608,7 @@ export function FileTypeIcon({ name, size = 15 }: { name: string; size?: number 
           borderRadius: Math.max(3, Math.round(size * 0.22)),
           background: visual.bg,
           color: visual.fg ?? '#fff',
-          fontSize: Math.max(6, Math.round(size * 0.47)),
+          fontSize,
           letterSpacing: visual.text.length > 2 ? -0.35 : -0.1,
         }}
       >
@@ -613,7 +619,7 @@ export function FileTypeIcon({ name, size = 15 }: { name: string; size?: number 
 
   return (
     <span className="dd-file-icon" title={visual.name} aria-label={visual.name}>
-      <visual.Icon size={size} stroke={1.6} color={visual.color} />
+      <visual.Icon size={size} stroke={size >= 28 ? 1.35 : 1.6} color={visual.color} />
     </span>
   );
 }

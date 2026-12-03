@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import type { DirEntry } from '@/lib/types';
 import { useI18n, type MessageId } from '@/lib/i18n';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { fileExtension, formatBytes, formatTimestamp } from '@/lib/format';
 import { previewKindForPath, hasSourceView } from '@/lib/preview';
-import { KindIcon } from '@/components/KindIcon';
 import { LazyFallback } from '@/components/LazyFallback';
+import { armFileDrag, continueFileDrag, disarmFileDrag } from '@/features/tree/file-drag';
 
 // The previews pull in the syntax highlighting grammars, the Markdown
 // renderer and PDF.js, which are only needed once a file is actually opened.
@@ -30,25 +29,11 @@ const PdfViewer = lazy(() =>
 const messages = {
   fileBadge: 'fileDetailPanel.fileBadge',
   symlinkBadge: 'fileDetailPanel.symlinkBadge',
-  sizeLabel: 'fileDetailPanel.sizeLabel',
-  modifiedLabel: 'fileDetailPanel.modifiedLabel',
-  extensionLabel: 'fileDetailPanel.extensionLabel',
-  typeLabel: 'fileDetailPanel.typeLabel',
-  readOnlyValue: 'fileDetailPanel.readOnlyValue',
   loadingPreview: 'fileDetailPanel.loadingPreview',
 } satisfies Record<string, MessageId>;
 
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="dd-file-meta-item">
-      <span className="dd-file-meta-label">{label}</span>
-      <span className="dd-file-meta-value">{value}</span>
-    </div>
-  );
-}
-
 export function FileDetailPanel({ node }: { node: DirEntry }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const kind = useMemo(() => previewKindForPath(node.path), [node.path]);
   // A new file starts in its rendered view; the source toggle is a per-file
   // choice rather than a global preference. Keeping the path with the state
@@ -91,7 +76,6 @@ export function FileDetailPanel({ node }: { node: DirEntry }) {
     refetchOnWindowFocus: false,
   });
 
-  const extension = fileExtension(node.name);
   const showSource = hasSourceView(kind) && view === 'source';
 
   let viewer: ReactNode = null;
@@ -149,52 +133,38 @@ export function FileDetailPanel({ node }: { node: DirEntry }) {
 
   return (
     <div className="dd-panel-content">
-      <div className="dd-file-head">
-        <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
-          <KindIcon node={node} size={18} />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <Group gap={6} wrap="nowrap">
-              <Text size="sm" fw={650} truncate>
-                {node.name}
-              </Text>
-              <Badge
-                size="xs"
-                variant="light"
-                color="gray"
-                radius="xs"
-                styles={{ label: { textTransform: 'none', fontSize: 9.5 } }}
-              >
-                {t(messages.fileBadge)}
-              </Badge>
-              {node.isSymlink && (
-                <Badge
-                  size="xs"
-                  variant="outline"
-                  color="gray"
-                  radius="xs"
-                  styles={{ label: { textTransform: 'none', fontSize: 9 } }}
-                >
-                  {t(messages.symlinkBadge)}
-                </Badge>
-              )}
-            </Group>
-            <Text className="dd-path" title={node.path}>
-              {node.path}
-            </Text>
-          </div>
+      <div
+        className="dd-file-head"
+        onPointerDown={(event) => armFileDrag(event, node.path)}
+        onPointerMove={(event) => continueFileDrag(event, node.path)}
+        onPointerUp={(event) => disarmFileDrag(event, node.path)}
+        onPointerCancel={(event) => disarmFileDrag(event, node.path)}
+      >
+        <Group gap={6} wrap="nowrap" style={{ width: '100%', minWidth: 0 }}>
+          <Text className="dd-path" title={node.path} style={{ flex: '1 1 0', minWidth: 0 }}>
+            {node.path}
+          </Text>
+          {node.isSymlink && (
+            <Badge
+              size="xs"
+              variant="outline"
+              color="gray"
+              radius="xs"
+              styles={{ root: { flex: '0 0 auto' }, label: { textTransform: 'none', fontSize: 9 } }}
+            >
+              {t(messages.symlinkBadge)}
+            </Badge>
+          )}
+          <Badge
+            size="xs"
+            variant="light"
+            color="gray"
+            radius="xs"
+            styles={{ root: { flex: '0 0 auto' }, label: { textTransform: 'none', fontSize: 9.5 } }}
+          >
+            {t(messages.fileBadge)}
+          </Badge>
         </Group>
-        <div className="dd-file-meta-strip">
-          <Meta
-            label={t(messages.sizeLabel)}
-            value={node.isSymlink ? t(messages.symlinkBadge) : formatBytes(node.sizeBytes)}
-          />
-          <Meta
-            label={t(messages.modifiedLabel)}
-            value={formatTimestamp(node.mtimeMs / 1000, locale)}
-          />
-          <Meta label={t(messages.extensionLabel)} value={extension ? `.${extension}` : '—'} />
-          <Meta label={t(messages.typeLabel)} value={t(messages.readOnlyValue)} />
-        </div>
       </div>
 
       <Suspense fallback={<LazyFallback label={t(messages.loadingPreview)} />}>{viewer}</Suspense>

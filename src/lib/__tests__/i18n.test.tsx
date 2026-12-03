@@ -202,7 +202,9 @@ it('supports formatted placeholders in the translated word order', () => {
     </i18n.I18nProvider>,
   );
   const prompt = screen.getByTestId('trash-prompt');
-  expect(prompt).toHaveTextContent('example.txt in den Papierkorb verschieben?');
+  expect(prompt).toHaveTextContent(
+    'example.txt löschen? Wenn möglich, wird der Systempapierkorb verwendet.',
+  );
   expect(prompt.querySelector('strong')).toHaveTextContent('example.txt');
 });
 

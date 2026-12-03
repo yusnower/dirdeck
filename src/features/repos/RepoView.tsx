@@ -4,7 +4,6 @@ import {
   IconAlertTriangle,
   IconCopy,
   IconDatabase,
-  IconFolderOpen,
   IconGitBranch,
   IconGitFork,
   IconLink,
@@ -19,6 +18,7 @@ import { basename } from '@/lib/paths';
 import { copyPath, revealPath } from '@/lib/actions';
 import type { GitStatus, RepoFamily, WorktreeInfo } from '@/lib/types';
 import { EmptyState } from '@/components/EmptyState';
+import { FileManagerIcon } from '@/components/FileManagerIcon';
 import { AheadBehind, DirtyDot } from '@/components/Badges';
 
 const EMPTY_STATUSES: Record<string, GitStatus> = {};
@@ -100,6 +100,7 @@ function WorktreeBranch({ worktree }: { worktree: WorktreeInfo }) {
 
 function WorktreeRow({ worktree }: { worktree: WorktreeInfo }) {
   const { t } = useI18n();
+  const platform = useAppStore((state) => state.runtime?.platform);
   const selectPath = useAppStore((state) => state.selectPath);
   const openTerminalAt = useAppStore((state) => state.openTerminalAt);
   const status = useAppStore((state) => state.statuses[worktree.path]);
@@ -185,7 +186,7 @@ function WorktreeRow({ worktree }: { worktree: WorktreeInfo }) {
                 aria-label={t(messages.revealWorktreeAria)}
                 onClick={() => void revealPath(worktree.path)}
               >
-                <IconFolderOpen size={12} />
+                <FileManagerIcon platform={platform} size={12} />
               </ActionIcon>
             </Tooltip>
             <Tooltip label={t(messages.openInTerminalTooltip)}>

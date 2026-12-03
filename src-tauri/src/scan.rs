@@ -186,8 +186,9 @@ pub fn entry_for(path: &Path, cache: Option<&ScanCache>, name_override: Option<&
         .as_ref()
         .map(|d| summary_from_detection(d, linked_count.unwrap_or(0)));
 
+    let entry_path = display_path(path);
     let counts = cache
-        .and_then(|c| c.counts.get(&display_path(path)))
+        .and_then(|c| c.counts.get(&entry_path))
         .cloned()
         .unwrap_or_default();
 
@@ -198,7 +199,7 @@ pub fn entry_for(path: &Path, cache: Option<&ScanCache>, name_override: Option<&
     };
 
     DirEntry {
-        path: display_path(path),
+        path: entry_path,
         name,
         kind,
         is_symlink: symlink,
@@ -233,7 +234,7 @@ pub fn list_dir(
     let mut entries = vec![];
     for item in read.flatten() {
         let file_name = item.file_name();
-        let name = file_name.to_string_lossy().into_owned();
+        let name = file_name.to_string_lossy();
         // Never expose Git internals or Finder metadata in the tree.
         if name == ".git" || name == ".DS_Store" {
             continue;
@@ -266,16 +267,10 @@ pub fn list_dir(
         if !is_dir && !is_file {
             continue;
         }
-        entries.push(entry_for(&child_path, cache, None));
+        entries.push(entry_for(&child_path, cache, Some(&name)));
     }
 
-    entries.sort_by(|a, b| {
-        let a_file = a.kind == NodeKind::File;
-        let b_file = b.kind == NodeKind::File;
-        a_file
-            .cmp(&b_file)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    entries.sort_by_cached_key(|entry| (entry.kind == NodeKind::File, entry.name.to_lowercase()));
     Ok(entries)
 }
 

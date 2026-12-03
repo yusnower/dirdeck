@@ -153,7 +153,11 @@ pub(crate) fn canonical_existing(path: &Path) -> AppResult<PathBuf> {
 
 /// Resolve `input` to an existing path the app may use for `access`.
 pub fn resolve(app_state: &AppState, input: &str, access: Access) -> AppResult<PathBuf> {
-    let path = canonical_existing(Path::new(input))?;
+    let input_path = Path::new(input);
+    if has_git_component(input_path) {
+        return Err(AppError::path_out_of_scope(input));
+    }
+    let path = canonical_existing(input_path)?;
     let scope = Scope::classify(app_state, &path);
     if !scope.allows(access) {
         return Err(AppError::path_out_of_scope(input));
@@ -168,6 +172,9 @@ pub fn resolve(app_state: &AppState, input: &str, access: Access) -> AppResult<P
 /// the file it points to, so the last component is never resolved.
 pub fn resolve_entry(app_state: &AppState, input: &str, access: Access) -> AppResult<PathBuf> {
     let raw = PathBuf::from(input);
+    if has_git_component(&raw) {
+        return Err(AppError::path_out_of_scope(input));
+    }
     let parent = raw
         .parent()
         .ok_or_else(|| AppError::invalid_argument("Cannot change this path"))?;
@@ -239,12 +246,58 @@ fn worktree_roots(family: &RepoFamily) -> Vec<(&str, bool)> {
 
 /// Whether any component of the path is the Git metadata folder.
 pub(crate) fn has_git_component(path: &Path) -> bool {
-    path.components().any(|component| {
-        let name = component.as_os_str();
-        if cfg!(windows) {
-            name.eq_ignore_ascii_case(".git")
-        } else {
-            name == ".git"
+    path.ancestors().any(|entry| {
+        let Some(name) = entry.file_name() else {
+            return false;
+        };
+        if !name.eq_ignore_ascii_case(".git") {
+            return false;
         }
+        if cfg!(windows) || name == ".git" {
+            return true;
+        }
+        // An APFS or case-folded Linux volume may resolve .GIT to the reserved
+        // .git entry. A distinct .GIT directory on a case-sensitive volume is ordinary data.
+        same_entry(entry, &entry.with_file_name(".git"))
     })
+}
+
+/// Compare actual directory entries without resolving the final symlink.
+#[cfg(unix)]
+pub(crate) fn same_entry(left: &Path, right: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(a), Ok(b)) = (
+        std::fs::symlink_metadata(left),
+        std::fs::symlink_metadata(right),
+    ) else {
+        return false;
+    };
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(windows)]
+pub(crate) fn same_entry(left: &Path, right: &Path) -> bool {
+    same_file::is_same_file(left, right).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod case_alias_tests {
+    use super::*;
+
+    #[test]
+    fn git_case_alias_uses_the_identity_on_this_volume() {
+        let temp = tempfile::tempdir().unwrap();
+        let git = temp.path().join(".git");
+        let alternate = temp.path().join(".GIT");
+        std::fs::create_dir(&git).unwrap();
+        let is_alias = alternate.exists();
+        if !is_alias {
+            std::fs::create_dir(&alternate).unwrap();
+        }
+        assert!(has_git_component(&git.join("config")));
+        assert_eq!(
+            has_git_component(&alternate.join("config")),
+            cfg!(windows) || is_alias
+        );
+    }
 }

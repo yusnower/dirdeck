@@ -135,45 +135,59 @@ pub async fn scan_root(
         .root_by_id(&root_id)
         .ok_or_else(|| AppError::invalid_argument("Unknown root"))?;
     let prefs = state.prefs.read().unwrap().clone();
+    // Configure watching when the root is requested. A slow scan of the
+    // previous root must not take over the current root's watcher on completion.
+    let watch_result = {
+        let mut watcher = state.watcher.lock().unwrap();
+        if !prefs.watch_enabled {
+            *watcher = None;
+            Ok(false)
+        } else if watcher
+            .as_ref()
+            .is_some_and(|w| w.matches(&root.id, &prefs))
+        {
+            Ok(true)
+        } else {
+            *watcher = None;
+            watch::start(&app, &root.id, Path::new(&root.path), &prefs).map(|handle| {
+                *watcher = Some(handle);
+                true
+            })
+        }
+    };
     let path = PathBuf::from(&root.path);
     let scan_root_id = root.id.clone();
     let scan_root_name = root.name.clone();
-    let scan_prefs = prefs.clone();
-
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        run_scan(&path, &scan_root_id, &scan_root_name, &scan_prefs, false)
+        run_scan(&path, &scan_root_id, &scan_root_name, &prefs, false)
     })
     .await
     .map_err(join_error)?;
 
     let mut summary = outcome.summary;
-    let cache = outcome.cache;
-
-    if prefs.watch_enabled {
-        match watch::start(&app, &root.id, Path::new(&root.path), &prefs) {
-            Ok(handle) => {
-                *state.watcher.lock().unwrap() = Some(handle);
-                summary.watch_active = true;
-            }
-            Err(err) => {
-                summary.watch_active = false;
-                summary.issues.push(ScanIssue {
-                    path: root.path.clone(),
-                    code: "watch_error".into(),
-                    message: err.message,
-                });
-            }
-        }
-    } else {
-        *state.watcher.lock().unwrap() = None;
-        summary.watch_active = false;
+    match watch_result {
+        Ok(active) => summary.watch_active = active,
+        Err(err) => summary.issues.push(ScanIssue {
+            path: root.path.clone(),
+            code: "watch_error".into(),
+            message: err.message,
+        }),
     }
-
-    state
-        .scans
-        .write()
-        .unwrap()
-        .insert(root.id.clone(), Arc::new(cache));
+    // Cached worktrees grant read access. A root removed during the scan
+    // must not get its cache back after remove_root has revoked that access.
+    {
+        let roots = state.roots.read().unwrap();
+        if !roots.iter().any(|entry| entry.id == root.id) {
+            return Err(AppError::invalid_argument(
+                "Root was removed during the scan",
+            ));
+        }
+        state
+            .scans
+            .write()
+            .unwrap()
+            .insert(root.id.clone(), Arc::new(outcome.cache));
+    }
 
     let now = now_ms();
     {

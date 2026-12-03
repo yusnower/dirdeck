@@ -75,12 +75,19 @@ export function unpinPreview(state: PreviewTabState, path: string): PreviewTabSt
  * The active tab falls back to the preview tab, then to the last pinned tab.
  */
 export function closePreview(state: PreviewTabState, path: string): PreviewTabState {
-  const pinned = state.pinned.filter((candidate) => candidate !== path);
-  const live = state.live === path ? null : state.live;
-  if (state.active !== path) {
-    return { pinned, live, active: state.active };
-  }
-  const active = live ?? pinned[pinned.length - 1] ?? null;
+  return closeMatchingPreviews(state, (candidate) => candidate === path);
+}
+
+export function closeMatchingPreviews(
+  state: PreviewTabState,
+  matches: (path: string) => boolean,
+): PreviewTabState {
+  const pinned = state.pinned.filter((path) => !matches(path));
+  const live = state.live && matches(state.live) ? null : state.live;
+  const active =
+    state.active && matches(state.active) ? (live ?? pinned.at(-1) ?? null) : state.active;
+  if (pinned.length === state.pinned.length && live === state.live && active === state.active)
+    return state;
   return { pinned, live, active };
 }
 

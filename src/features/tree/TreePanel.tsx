@@ -22,19 +22,22 @@ import {
   IconPencil,
   IconRefresh,
   IconSearch,
+  IconTarget,
   IconTerminal2,
   IconTrash,
 } from '@tabler/icons-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '@/stores/app-store';
+import { resolveTreeLocateTarget } from '@/stores/folder-views';
 import { ipc } from '@/lib/ipc';
 import type { DirEntry, GitStatus } from '@/lib/types';
 import { useI18n, type MessageId } from '@/lib/i18n';
-import { dirname } from '@/lib/paths';
+import { basename, dirname, isPathInside } from '@/lib/paths';
 import { uiScaleFromSize } from '@/lib/fonts';
 import { copyPath, copyText, openFile, openWithApp, revealPath } from '@/lib/actions';
 import { OpenWithIcon } from '@/components/OpenWithIcon';
+import { FileManagerIcon } from '@/components/FileManagerIcon';
 import { EmptyState } from '@/components/EmptyState';
 import { KindIcon } from '@/components/KindIcon';
 import { RootMenu } from '@/features/roots/RootMenu';
@@ -42,7 +45,6 @@ import { TreeRow, type TreeRowProps } from './TreeRow';
 import { buildTreeRows, type TreeRowModel as Row } from './tree-rows';
 import { DeleteEntryDialog } from './DeleteEntryDialog';
 import { BatchDeleteDialog } from './BatchDeleteDialog';
-import { ForceDeleteDialog } from './ForceDeleteDialog';
 import { PathActionDialog, type PathAction } from './PathActionDialog';
 
 const messages = {
@@ -54,17 +56,15 @@ const messages = {
   copiedPaths: 'treePanel.copiedPaths',
   copyPath: 'treePanel.copyPath',
   copyPaths: 'treePanel.copyPaths',
+  copy: 'pathActionDialog.copy',
   rename: 'treePanel.rename',
-  duplicate: 'treePanel.duplicate',
   newFolder: 'treePanel.newFolder',
   openTerminalParent: 'treePanel.openTerminalParent',
   openTerminalHere: 'treePanel.openTerminalHere',
   openWith: 'treePanel.openWith',
   removeSelected: 'treePanel.removeSelected',
-  forceDeleteSelected: 'treePanel.forceDeleteSelected',
   removeWorktree: 'treePanel.removeWorktree',
   moveToTrash: 'treePanel.moveToTrash',
-  forceDelete: 'treePanel.forceDelete',
   scanningRoot: 'treePanel.scanningRoot',
   scanFailed: 'treePanel.scanFailed',
   retry: 'treePanel.retry',
@@ -80,6 +80,8 @@ const messages = {
   matchedBadge: 'treePanel.matchedBadge',
   rowsBadge: 'treePanel.rowsBadge',
   collapseAll: 'treePanel.collapseAll',
+  locateInTree: 'treePanel.locateInTree',
+  locateTargetInTree: 'treePanel.locateTargetInTree',
 } satisfies Record<string, MessageId>;
 
 /** Stable identity so non-dirty filters never re-render on a status poll. */
@@ -129,16 +131,21 @@ export function TreePanel() {
   const loadDir = useAppStore((state) => state.loadDir);
   const refreshStatuses = useAppStore((state) => state.refreshStatuses);
   const openTerminalAt = useAppStore((state) => state.openTerminalAt);
+  const locateTarget = useAppStore(resolveTreeLocateTarget);
+  const locatePathInTree = useAppStore((state) => state.locatePathInTree);
+  const resetFolderViewInTab = useAppStore((state) => state.resetFolderViewInTab);
+  const treeFocusRequest = useAppStore((state) => state.treeFocusRequest);
   const loading = useAppStore((state) => state.loading);
+  const platform = useAppStore((state) => state.runtime?.platform);
 
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [deleteNode, setDeleteNode] = useState<DirEntry | null>(null);
   const [batchDeleteNodes, setBatchDeleteNodes] = useState<DirEntry[] | null>(null);
-  const [forceDeleteNodes, setForceDeleteNodes] = useState<DirEntry[] | null>(null);
   const [pathAction, setPathAction] = useState<{ mode: PathAction; node: DirEntry } | null>(null);
   const [appsMenuOpen, setAppsMenuOpen] = useState(false);
   const openWithRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastFocusNonce = useRef(0);
 
   // The programs that can open the path the menu is on.
   const openWithQuery = useQuery({
@@ -154,6 +161,12 @@ export function TreePanel() {
   const rootNode = rootPath ? nodes[rootPath] : undefined;
   const rowHeight = prefs?.density === 'comfortable' ? 26 : 22;
   const hasActiveFilter = filter !== 'all' || search.trim().length > 0;
+  const canLocate = Boolean(rootPath && locateTarget && isPathInside(locateTarget, rootPath));
+  const isLocateDiverged = Boolean(canLocate && locateTarget !== selectedPath);
+  const locateTooltip =
+    isLocateDiverged && locateTarget
+      ? t(messages.locateTargetInTree, { name: basename(locateTarget) })
+      : t(messages.locateInTree);
 
   const rows = useMemo(
     () =>
@@ -169,14 +182,8 @@ export function TreePanel() {
     [rootPath, nodes, children, expanded, search, filter, filterStatuses],
   );
 
-  // The tree is a single focusable widget, so the active row has to be
-  // announced explicitly. Only point at a row that is actually rendered.
-  const activeRowId = useMemo(() => {
-    if (!selectedPath) return undefined;
-    const index = rows.findIndex((row) => row.path === selectedPath);
-    return index >= 0 ? `tree-row-${index}` : undefined;
-  }, [rows, selectedPath]);
-
+  const rowIndex = useMemo(() => new Map(rows.map((row, index) => [row.path, index])), [rows]);
+  const selectedIndex = selectedPath ? (rowIndex.get(selectedPath) ?? -1) : -1;
   const selectedSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
   const selectedNodes = useMemo(
     () =>
@@ -185,13 +192,19 @@ export function TreePanel() {
   );
   const batchTargets = selectedNodes.filter((node) => node.path !== rootPath);
 
+  const getItemKey = useCallback((index: number) => rows[index]?.path ?? index, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 16,
-    getItemKey: (index) => rows[index]?.path ?? index,
+    getItemKey,
   });
+
+  const visibleRows = virtualizer.getVirtualItems();
+  const activeRowId = visibleRows.some((row) => row.index === selectedIndex)
+    ? `tree-row-${selectedIndex}`
+    : undefined;
 
   useEffect(() => {
     virtualizer.measure();
@@ -208,8 +221,8 @@ export function TreePanel() {
   const extendRange = useCallback(
     (target: Row, additive: boolean) => {
       const anchorPath = selectionAnchor ?? selectedPath ?? target.path;
-      const anchorIndex = rows.findIndex((row) => row.path === anchorPath);
-      const targetIndex = rows.findIndex((row) => row.path === target.path);
+      const anchorIndex = rowIndex.get(anchorPath) ?? -1;
+      const targetIndex = rowIndex.get(target.path) ?? -1;
       if (anchorIndex < 0 || targetIndex < 0) {
         selectPath(target.path);
         return;
@@ -224,12 +237,21 @@ export function TreePanel() {
       );
       scrollToRow(targetIndex);
     },
-    [rows, selectedPath, selectedPaths, selectionAnchor, selectPath, setSelection, scrollToRow],
+    [
+      rows,
+      rowIndex,
+      selectedPath,
+      selectedPaths,
+      selectionAnchor,
+      selectPath,
+      setSelection,
+      scrollToRow,
+    ],
   );
 
   useEffect(() => {
     if (!selectedPath) return;
-    const index = rows.findIndex((row) => row.path === selectedPath);
+    const index = selectedIndex;
     if (index >= 0) scrollToRow(index);
     // `rows` changes identity on every tree mutation. Scrolling on that would
     // fight the user's own scrolling, so only selection and filter changes
@@ -237,18 +259,32 @@ export function TreePanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPath, filter, search]);
 
+  useEffect(() => {
+    if (!treeFocusRequest || treeFocusRequest.nonce === lastFocusNonce.current) return;
+    if (treeFocusRequest.path === rootPath) {
+      lastFocusNonce.current = treeFocusRequest.nonce;
+      scrollRef.current?.scrollTo?.({ top: 0 });
+      return;
+    }
+    const index = rowIndex.get(treeFocusRequest.path) ?? -1;
+    if (index < 0) return;
+    lastFocusNonce.current = treeFocusRequest.nonce;
+    virtualizer.scrollToIndex(index, { align: 'center' });
+    scrollRef.current?.focus();
+  }, [treeFocusRequest, rowIndex, rootPath, virtualizer]);
+
   const selectRow = useCallback(
     (row: Row | undefined) => {
       if (!row) return;
       selectPath(row.path);
-      const index = rows.indexOf(row);
+      const index = rowIndex.get(row.path) ?? -1;
       scrollToRow(index);
     },
-    [rows, scrollToRow, selectPath],
+    [rowIndex, scrollToRow, selectPath],
   );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = rows.findIndex((row) => row.path === selectedPath);
+    const index = selectedIndex;
     const current = index >= 0 ? rows[index] : undefined;
 
     switch (event.key) {
@@ -338,9 +374,7 @@ export function TreePanel() {
           event.preventDefault();
           setSelection(
             rows.map((row) => row.path),
-            selectedPath && rows.some((row) => row.path === selectedPath)
-              ? selectedPath
-              : rows[rows.length - 1].path,
+            selectedPath && selectedIndex >= 0 ? selectedPath : rows[rows.length - 1].path,
             rows[0].path,
           );
         }
@@ -358,7 +392,7 @@ export function TreePanel() {
 
   const onSelect = useCallback(
     (node: DirEntry, event: React.MouseEvent) => {
-      const row = rows.find((candidate) => candidate.path === node.path);
+      const row = rows[rowIndex.get(node.path) ?? -1];
       if (!row) return;
       if (event.shiftKey) {
         extendRange(row, event.metaKey || event.ctrlKey);
@@ -366,10 +400,13 @@ export function TreePanel() {
         toggleSelected(node.path);
       } else {
         selectPath(node.path);
+        if (node.path === selectedPath) {
+          resetFolderViewInTab(node.path);
+        }
       }
       scrollRef.current?.focus();
     },
-    [extendRange, rows, selectPath, toggleSelected],
+    [extendRange, resetFolderViewInTab, rowIndex, rows, selectPath, selectedPath, toggleSelected],
   );
 
   const onToggle = useCallback(
@@ -405,6 +442,9 @@ export function TreePanel() {
     const node = contextMenu ? nodes[contextMenu.path] : undefined;
     const isExpanded = contextMenu ? Boolean(expanded[contextMenu.path]) : false;
     const apps = openWithQuery.data ?? [];
+    const isFile = node?.kind === 'file';
+    const isRoot = contextMenu?.path === rootPath;
+    const singleSelection = selectedPaths.length <= 1;
     return (
       <Menu
         opened={Boolean(contextMenu) && Boolean(node)}
@@ -438,81 +478,56 @@ export function TreePanel() {
         </Menu.Target>
         <Menu.Dropdown className="dd-context-menu-dropdown">
           <div className="dd-context-menu-actions">
-            <div className="dd-menu-quick">
-              <button
-                type="button"
-                className="dd-menu-quick-action"
-                disabled={!node?.hasChildren}
-                onClick={() => {
-                  if (!contextMenu) return;
-                  void setExpanded(contextMenu.path, !isExpanded);
-                }}
-              >
-                {isExpanded ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
-                <span>{isExpanded ? t(messages.collapse) : t(messages.expand)}</span>
-              </button>
-              <button
-                type="button"
-                className="dd-menu-quick-action"
-                onClick={() => {
-                  if (!contextMenu) return;
-                  void loadDir(contextMenu.path, true);
-                  void refreshStatuses();
-                }}
-              >
-                <IconRefresh size={13} />
-                <span>{t(messages.refresh)}</span>
-              </button>
-            </div>
+            {!isFile && (
+              <>
+                <div className="dd-menu-quick">
+                  <button
+                    type="button"
+                    className="dd-menu-quick-action"
+                    disabled={!node?.hasChildren}
+                    onClick={() => {
+                      if (!contextMenu) return;
+                      void setExpanded(contextMenu.path, !isExpanded);
+                    }}
+                  >
+                    {isExpanded ? <IconChevronDown size={13} /> : <IconChevronRight size={13} />}
+                    <span>{isExpanded ? t(messages.collapse) : t(messages.expand)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="dd-menu-quick-action"
+                    onClick={() => {
+                      if (!contextMenu) return;
+                      void loadDir(contextMenu.path, true);
+                      void refreshStatuses();
+                    }}
+                  >
+                    <IconRefresh size={13} />
+                    <span>{t(messages.refresh)}</span>
+                  </button>
+                </div>
+                <Menu.Divider />
+              </>
+            )}
             {selectedPaths.length > 1 && (
               <Menu.Label>{t(messages.itemsSelected, { count: selectedPaths.length })}</Menu.Label>
             )}
-            <Menu.Divider />
+            {singleSelection && !isFile && node && (
+              <Menu.Item
+                leftSection={<IconFolderPlus size={13} />}
+                onClick={() => setPathAction({ mode: 'create', node })}
+              >
+                {t(messages.newFolder)}
+              </Menu.Item>
+            )}
             <Menu.Item
-              leftSection={<IconFolderOpen size={13} />}
+              leftSection={<FileManagerIcon platform={platform} size={13} />}
               onClick={() => {
                 if (contextMenu) void revealPath(contextMenu.path);
               }}
             >
               {t(messages.revealInFileManager)}
             </Menu.Item>
-            <Menu.Item
-              leftSection={<IconCopy size={13} />}
-              onClick={() => {
-                if (!contextMenu) return;
-                if (selectedPaths.length > 1) {
-                  void copyText(selectedPaths.join('\n'), t(messages.copiedPaths));
-                  return;
-                }
-                void copyPath(contextMenu.path);
-              }}
-            >
-              {selectedPaths.length > 1 ? t(messages.copyPaths) : t(messages.copyPath)}
-            </Menu.Item>
-            {selectedPaths.length <= 1 && node && rootPath !== contextMenu?.path && (
-              <>
-                <Menu.Item
-                  leftSection={<IconPencil size={13} />}
-                  onClick={() => setPathAction({ mode: 'rename', node })}
-                >
-                  {t(messages.rename)}
-                </Menu.Item>
-                <Menu.Item
-                  leftSection={<IconCopy size={13} />}
-                  onClick={() => setPathAction({ mode: 'duplicate', node })}
-                >
-                  {t(messages.duplicate)}
-                </Menu.Item>
-                {node.kind === 'directory' && (
-                  <Menu.Item
-                    leftSection={<IconFolderPlus size={13} />}
-                    onClick={() => setPathAction({ mode: 'create', node })}
-                  >
-                    {t(messages.newFolder)}
-                  </Menu.Item>
-                )}
-              </>
-            )}
             <Menu.Divider />
             <Menu.Item
               leftSection={<IconTerminal2 size={13} />}
@@ -578,51 +593,61 @@ export function TreePanel() {
                 </Menu.Sub.Dropdown>
               </Menu.Sub>
             )}
-            {selectedPaths.length > 1 && batchTargets.length > 0 && (
-              <>
-                <Menu.Divider />
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={13} />}
-                  onClick={() => setBatchDeleteNodes(batchTargets)}
-                >
-                  {t(messages.removeSelected, { count: batchTargets.length })}
-                </Menu.Item>
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconAlertTriangle size={13} />}
-                  onClick={() => setForceDeleteNodes(batchTargets)}
-                >
-                  {t(messages.forceDeleteSelected, { count: batchTargets.length })}
-                </Menu.Item>
-              </>
+            {apps.length === 0 && (
+              <Menu.Item leftSection={<IconApps size={14} />} disabled>
+                {t(messages.openWith)}
+              </Menu.Item>
             )}
-            {selectedPaths.length <= 1 && node && rootPath !== contextMenu?.path && (
-              <>
-                <Menu.Divider />
-                {node.kind !== 'file' && (
-                  <Menu.Item
-                    color="red"
-                    leftSection={<IconTrash size={13} />}
-                    onClick={() => {
-                      if (node) setDeleteNode(node);
-                    }}
-                  >
-                    {node.kind === 'worktree'
-                      ? t(messages.removeWorktree)
-                      : t(messages.moveToTrash)}
-                  </Menu.Item>
-                )}
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconAlertTriangle size={13} />}
-                  onClick={() => {
-                    if (node) setForceDeleteNodes([node]);
-                  }}
-                >
-                  {t(messages.forceDelete)}
-                </Menu.Item>
-              </>
+            <Menu.Divider />
+            {singleSelection && node && !isRoot && (
+              <Menu.Item
+                leftSection={<IconPencil size={13} />}
+                onClick={() => setPathAction({ mode: 'rename', node })}
+              >
+                {t(messages.rename)}
+              </Menu.Item>
+            )}
+            {singleSelection && node && !isRoot && (
+              <Menu.Item
+                leftSection={<IconCopy size={13} />}
+                onClick={() => setPathAction({ mode: 'duplicate', node })}
+              >
+                {t(messages.copy)}
+              </Menu.Item>
+            )}
+            <Menu.Item
+              leftSection={<IconCopy size={13} />}
+              onClick={() => {
+                if (!contextMenu) return;
+                if (!singleSelection) {
+                  void copyText(selectedPaths.join('\n'), t(messages.copiedPaths));
+                } else {
+                  void copyPath(contextMenu.path);
+                }
+              }}
+            >
+              {singleSelection ? t(messages.copyPath) : t(messages.copyPaths)}
+            </Menu.Item>
+            {(singleSelection && node && !isRoot) || batchTargets.length > 0 ? (
+              <Menu.Divider />
+            ) : null}
+            {!singleSelection && batchTargets.length > 0 ? (
+              <Menu.Item
+                color="red"
+                leftSection={<IconTrash size={13} />}
+                onClick={() => setBatchDeleteNodes(batchTargets)}
+              >
+                {t(messages.removeSelected, { count: batchTargets.length })}
+              </Menu.Item>
+            ) : null}
+            {singleSelection && node && !isRoot && (
+              <Menu.Item
+                color="red"
+                leftSection={<IconTrash size={13} />}
+                onClick={() => setDeleteNode(node)}
+              >
+                {node.kind === 'worktree' ? t(messages.removeWorktree) : t(messages.moveToTrash)}
+              </Menu.Item>
             )}
           </div>
         </Menu.Dropdown>
@@ -708,12 +733,20 @@ export function TreePanel() {
   return (
     <div className="dd-panel dd-tree-panel">
       <div className="dd-panel-head">
-        <Group gap={6} wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+        <Group
+          gap={6}
+          wrap="nowrap"
+          style={{ minWidth: 0, flex: 1 }}
+          data-dirdeck-drop-path={rootPath ?? undefined}
+        >
           {rootPath ? (
             <RootMenu
               icon={rootNode ? <KindIcon node={rootNode} size={13} expanded /> : undefined}
               selected={selectedPath === rootPath}
-              onSelectActiveRoot={() => selectPath(rootPath)}
+              onSelectActiveRoot={() => {
+                selectPath(rootPath);
+                resetFolderViewInTab(rootPath);
+              }}
               onContextMenu={(event) => {
                 if (rootNode) onContextMenu(event, rootNode);
               }}
@@ -732,6 +765,20 @@ export function TreePanel() {
           </span>
         </Group>
         <Group gap={2} wrap="nowrap">
+          <Tooltip label={locateTooltip}>
+            <ActionIcon
+              size={22}
+              variant={isLocateDiverged ? 'light' : 'subtle'}
+              aria-label={t(messages.locateInTree)}
+              data-diverged={isLocateDiverged || undefined}
+              onClick={() => {
+                if (locateTarget) void locatePathInTree(locateTarget);
+              }}
+              disabled={!canLocate}
+            >
+              <IconTarget size={13} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label={t(messages.collapseAll)}>
             <ActionIcon
               size={22}
@@ -757,7 +804,7 @@ export function TreePanel() {
           onKeyDown={handleKeyDown}
         >
           <div className="dd-tree-inner" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((virtualRow) => {
+            {visibleRows.map((virtualRow) => {
               const row = rows[virtualRow.index];
               if (!row) return null;
               return (
@@ -795,7 +842,6 @@ export function TreePanel() {
       {renderContextMenu()}
       <DeleteEntryDialog node={deleteNode} onClose={() => setDeleteNode(null)} />
       <BatchDeleteDialog nodes={batchDeleteNodes} onClose={() => setBatchDeleteNodes(null)} />
-      <ForceDeleteDialog nodes={forceDeleteNodes} onClose={() => setForceDeleteNodes(null)} />
       {pathAction && (
         <PathActionDialog
           mode={pathAction.mode}

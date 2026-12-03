@@ -33,29 +33,32 @@ export function KindIcon({
   // A theme of VS Code may have an icon for this folder.
   const themed = useThemedFolderIcon(node.name, size, expanded);
 
+  const folderStroke = size >= 28 ? 1.35 : 1.7;
+  const gitStroke = size >= 28 ? 1.5 : 1.8;
+
   if (node.isSymlink) {
-    return <IconLink size={size} stroke={1.7} color="var(--mantine-color-dimmed)" />;
+    return <IconLink size={size} stroke={folderStroke} color="var(--mantine-color-dimmed)" />;
   }
   if (node.kind === 'file') {
     return <FileTypeIcon name={node.name} size={size} />;
   }
   switch (node.kind) {
     case 'repository':
-      return <IconGitBranch size={size} stroke={1.8} color={COLORS.repository} />;
+      return <IconGitBranch size={size} stroke={gitStroke} color={COLORS.repository} />;
     case 'worktree':
-      return <IconGitFork size={size} stroke={1.8} color={COLORS.worktree} />;
+      return <IconGitFork size={size} stroke={gitStroke} color={COLORS.worktree} />;
     case 'submodule':
-      return <IconPackage size={size} stroke={1.8} color={COLORS.submodule} />;
+      return <IconPackage size={size} stroke={gitStroke} color={COLORS.submodule} />;
     case 'bare':
-      return <IconDatabase size={size} stroke={1.8} color={COLORS.bare} />;
+      return <IconDatabase size={size} stroke={gitStroke} color={COLORS.bare} />;
     case 'broken':
-      return <IconAlertTriangle size={size} stroke={1.8} color={COLORS.broken} />;
+      return <IconAlertTriangle size={size} stroke={gitStroke} color={COLORS.broken} />;
     default:
       if (themed) return themed;
       return expanded ? (
-        <IconFolderOpen size={size} stroke={1.7} color={COLORS.directory} />
+        <IconFolderOpen size={size} stroke={folderStroke} color={COLORS.directory} />
       ) : (
-        <IconFolder size={size} stroke={1.7} color={COLORS.directory} />
+        <IconFolder size={size} stroke={folderStroke} color={COLORS.directory} />
       );
   }
 }

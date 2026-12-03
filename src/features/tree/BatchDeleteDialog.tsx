@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Group, Loader, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconTrash } from '@tabler/icons-react';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
-import type { DirEntry, GitOperation } from '@/lib/types';
+import type { DirEntry } from '@/lib/types';
 import { errorMessage, ipc } from '@/lib/ipc';
-import { Trans, useI18n } from '@/lib/i18n';
+import { dirname } from '@/lib/paths';
+import { useI18n } from '@/lib/i18n';
 import { useAppStore } from '@/stores/app-store';
+import { mayChangeRepositoryLayout } from '@/stores/reconcile';
 import { KindIcon } from '@/components/KindIcon';
 import { collapseToTopLevel } from './tree-selection';
 import { worktreeNoticeText } from '@/features/worktrees/notices';
@@ -23,12 +25,13 @@ const messages = {
   checkingWorktrees: 'batchDeleteDialog.checkingWorktrees',
   worktreesUncommittedTitle: 'batchDeleteDialog.worktreesUncommittedTitle',
   notSafeToRemove: 'batchDeleteDialog.notSafeToRemove',
-  gitFailed: 'batchDeleteDialog.gitFailed',
   showingFirst: 'batchDeleteDialog.showingFirst',
-  irreversible: 'batchDeleteDialog.irreversible',
   removingProgress: 'batchDeleteDialog.removingProgress',
   cancel: 'batchDeleteDialog.cancel',
   removeCount: 'batchDeleteDialog.removeCount',
+  forceDeleteOption: 'deleteEntryDialog.forceDeleteOption',
+  forceDeleteWarning: 'forceDeleteDialog.bypassWarning',
+  permanentlyDeletedCount: 'batchDeleteDialog.permanentlyDeletedCount',
 } as const;
 
 export function BatchDeleteDialog({
@@ -39,79 +42,82 @@ export function BatchDeleteDialog({
   onClose: () => void;
 }) {
   const [running, setRunning] = useState(false);
+  const [forceDelete, setForceDelete] = useState(false);
   const [processed, setProcessed] = useState(0);
-  const [remaining, setRemaining] = useState<DirEntry[]>([]);
   const rootPath = useAppStore((state) => state.scan?.root.path);
-  const removeDeletedPath = useAppStore((state) => state.removeDeletedPath);
-  const scanMetadataInPlace = useAppStore((state) => state.scanMetadataInPlace);
   const queryClient = useQueryClient();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const initialSelected = useMemo(
     () => (nodes ? collapseToTopLevel(nodes, rootPath) : []),
     [nodes, rootPath],
   );
   useEffect(() => {
-    setRemaining(initialSelected);
     setProcessed(0);
+    setForceDelete(false);
   }, [initialSelected]);
 
-  const worktrees = remaining.filter((node) => node.kind === 'worktree');
-
-  const preflights = useQueries({
-    queries: worktrees.map((node) => ({
-      queryKey: ['worktreePreflight', node.path],
-      queryFn: () => ipc.preflightWorktreeRemove(node.path),
-      staleTime: 0,
-      retry: false,
-      refetchOnWindowFocus: false,
-    })),
+  const worktrees = useMemo(
+    () =>
+      forceDelete || running
+        ? []
+        : initialSelected.filter((node) => node.kind === 'worktree' && !node.isSymlink),
+    [forceDelete, running, initialSelected],
+  );
+  const preflight = useQuery({
+    queryKey: ['worktreePreflight', 'batch', locale, worktrees.map((node) => node.path)],
+    enabled: worktrees.length > 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      const issues: string[] = [];
+      // Each preflight runs several Git commands. Limit concurrent processes and
+      // stop scheduling work when the selection or deletion mode changes.
+      const batchSize = 4;
+      for (let i = 0; i < worktrees.length; i += batchSize) {
+        if (signal.aborted) return issues;
+        const results = await Promise.all(
+          worktrees.slice(i, i + batchSize).map(async (node) => {
+            try {
+              const result = await ipc.preflightWorktreeRemove(node.path);
+              if (result.safeToRemove) return null;
+              const detail = result.blockers
+                .map((notice) => worktreeNoticeText(notice, t))
+                .join(' · ');
+              return `${node.name}: ${detail || t(messages.notSafeToRemove)}`;
+            } catch (error) {
+              return `${node.name}: ${errorMessage(error)}`;
+            }
+          }),
+        );
+        for (const issue of results) if (issue) issues.push(issue);
+      }
+      return issues;
+    },
   });
-  const checking = preflights.some((query) => query.isLoading);
-  const blockers = preflights.flatMap((query, index) => {
-    const node = worktrees[index];
-    if (!node) return [];
-    if (query.isError) return [`${node.name}: ${errorMessage(query.error)}`];
-    if (query.data && !query.data.safeToRemove) {
-      return [
-        `${node.name}: ${query.data.blockers.map((notice) => worktreeNoticeText(notice, t)).join(' · ') || t(messages.notSafeToRemove)}`,
-      ];
-    }
-    return [];
-  });
+  const checking = worktrees.length > 0 && (preflight.isPending || preflight.isFetching);
+  const blockers = preflight.isError ? [errorMessage(preflight.error)] : (preflight.data ?? []);
 
   if (!nodes) return null;
 
   const removeSelected = async () => {
-    if (blockers.length > 0 || running) return;
+    if (checking || blockers.length > 0 || running) return;
     setRunning(true);
-    const queue = remaining;
-    const queueWorktrees = queue.filter((node) => node.kind === 'worktree');
-    const queueOthers = queue.filter((node) => node.kind !== 'worktree');
     const failures: string[] = [];
-    let removed = 0;
+    const deleted: DirEntry[] = [];
+    let permanentlyDeleted = 0;
     let done = 0;
 
-    const removeFromDialog = (path: string) => {
-      setRemaining((current) => current.filter((node) => node.path !== path));
-    };
-
-    for (const node of queueWorktrees) {
-      const operation: GitOperation = {
-        kind: 'remove_worktree',
-        payload: { path: node.path, force: false },
-      };
+    for (const node of initialSelected) {
       try {
-        const result = await ipc.runGitOperation(operation);
-        if (result.ok) {
-          removeDeletedPath(node.path);
-          removeFromDialog(node.path);
-          removed += 1;
+        if (forceDelete) {
+          await ipc.forceDeletePath(node.path);
+          permanentlyDeleted += 1;
         } else {
-          failures.push(
-            `${node.name}: ${result.message || result.stderr || t(messages.gitFailed)}`,
-          );
+          const disposition = await ipc.trashPath(node.path);
+          if (disposition === 'deleted') permanentlyDeleted += 1;
         }
+        deleted.push(node);
       } catch (error) {
         failures.push(`${node.name}: ${errorMessage(error)}`);
       }
@@ -119,39 +125,46 @@ export function BatchDeleteDialog({
       setProcessed(done);
     }
 
-    for (const node of queueOthers) {
-      try {
-        await ipc.trashPath(node.path);
-        removeDeletedPath(node.path);
-        removeFromDialog(node.path);
-        removed += 1;
-      } catch (error) {
-        failures.push(`${node.name}: ${errorMessage(error)}`);
+    const removed = deleted.length;
+    if (removed > 0) {
+      const store = useAppStore.getState();
+      store.removeDeletedPaths(deleted.map((node) => node.path));
+      if (deleted.some(mayChangeRepositoryLayout)) {
+        await store.scanMetadataInPlace();
+      } else {
+        await store.refreshStatuses([...new Set(deleted.map((node) => dirname(node.path)))]);
       }
-      done += 1;
-      setProcessed(done);
+      await Promise.all(
+        [
+          'git',
+          'repoDetail',
+          'gitCommit',
+          'gitDiff',
+          'preview',
+          'worktreePreflight',
+          'operations',
+        ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      );
     }
-
-    await scanMetadataInPlace();
-    await queryClient.invalidateQueries({ queryKey: ['git'] });
-    await queryClient.invalidateQueries({ queryKey: ['repoDetail'] });
-    await queryClient.invalidateQueries({ queryKey: ['gitCommit'] });
-    await queryClient.invalidateQueries({ queryKey: ['gitDiff'] });
-    await queryClient.invalidateQueries({ queryKey: ['preview'] });
-    await queryClient.invalidateQueries({ queryKey: ['worktreePreflight'] });
-    await queryClient.invalidateQueries({ queryKey: ['operations'] });
 
     notifications.show({
       title: failures.length ? t(messages.someItemsFailed) : t(messages.selectedItemsRemoved),
-      message: failures.length
-        ? t(messages.removedFailedDetail, {
-            removed,
-            failed: failures.length,
-            details: failures.slice(0, 3).join(' | '),
-          })
-        : removed === 1
-          ? t(messages.oneItemRemoved, { count: removed })
-          : t(messages.manyItemsRemoved, { count: removed }),
+      message: [
+        failures.length
+          ? t(messages.removedFailedDetail, {
+              removed,
+              failed: failures.length,
+              details: failures.slice(0, 3).join(' | '),
+            })
+          : removed === 1
+            ? t(messages.oneItemRemoved, { count: removed })
+            : t(messages.manyItemsRemoved, { count: removed }),
+        permanentlyDeleted > 0
+          ? t(messages.permanentlyDeletedCount, { count: permanentlyDeleted })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
       color: failures.length ? 'orange' : 'teal',
       autoClose: failures.length ? 12000 : 4000,
     });
@@ -168,15 +181,17 @@ export function BatchDeleteDialog({
       centered
       size="md"
       title={
-        remaining.length === 1
-          ? t(messages.removeOneTitle, { count: remaining.length })
-          : t(messages.removeManyTitle, { count: remaining.length })
+        initialSelected.length === 1
+          ? t(messages.removeOneTitle, { count: initialSelected.length })
+          : t(messages.removeManyTitle, { count: initialSelected.length })
       }
     >
       <Stack gap="sm">
-        <Text size="xs" c="dimmed">
-          <Trans id={messages.batchRemove} values={{ command: <code>git worktree remove</code> }} />
-        </Text>
+        {!forceDelete && (
+          <Text size="xs" c="dimmed">
+            {t(messages.batchRemove)}
+          </Text>
+        )}
 
         {checking && (
           <Group gap="xs">
@@ -205,7 +220,7 @@ export function BatchDeleteDialog({
         )}
 
         <div className="dd-multi-list">
-          {remaining.slice(0, 100).map((node) => (
+          {initialSelected.slice(processed, processed + 100).map((node) => (
             <div className="dd-multi-item" key={node.path}>
               <KindIcon node={node} size={14} />
               <div style={{ minWidth: 0, flex: 1 }}>
@@ -226,18 +241,24 @@ export function BatchDeleteDialog({
             </div>
           ))}
         </div>
-        {remaining.length > 100 && (
+        {initialSelected.length - processed > 100 && (
           <Text size="xs" c="dimmed">
-            {t(messages.showingFirst, { total: remaining.length })}
+            {t(messages.showingFirst, { total: initialSelected.length - processed })}
           </Text>
         )}
 
-        <Text size="xs" c="orange.5">
-          <Trans
-            id={messages.irreversible}
-            values={{ command: <code>git worktree remove</code> }}
-          />
-        </Text>
+        <Checkbox
+          size="xs"
+          checked={forceDelete}
+          disabled={running}
+          onChange={(event) => setForceDelete(event.currentTarget.checked)}
+          label={t(messages.forceDeleteOption)}
+        />
+        {forceDelete ? (
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size={15} />}>
+            <Text size="xs">{t(messages.forceDeleteWarning)}</Text>
+          </Alert>
+        ) : null}
 
         {running && (
           <Text size="xs" c="dimmed">
@@ -257,10 +278,12 @@ export function BatchDeleteDialog({
             color="red"
             leftSection={<IconTrash size={12} />}
             loading={running}
-            disabled={checking || blockers.length > 0 || remaining.length === 0}
+            disabled={checking || blockers.length > 0 || initialSelected.length === 0}
             onClick={() => void removeSelected()}
           >
-            {t(messages.removeCount, { count: remaining.length })}
+            {t(forceDelete ? 'forceDeleteDialog.permanentlyDeleteCount' : messages.removeCount, {
+              count: initialSelected.length,
+            })}
           </Button>
         </Group>
       </Stack>

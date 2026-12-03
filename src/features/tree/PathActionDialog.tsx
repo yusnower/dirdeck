@@ -59,9 +59,9 @@ export function PathActionDialog({
 
   const parent =
     mode === 'create'
-      ? node.kind === 'directory'
-        ? node.path
-        : dirname(node.path)
+      ? node.kind === 'file'
+        ? dirname(node.path)
+        : node.path
       : dirname(node.path);
   const gitWarning =
     mode !== 'create' &&

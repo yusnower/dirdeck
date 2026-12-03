@@ -22,7 +22,6 @@ import {
   IconAlertTriangle,
   IconCopy,
   IconDots,
-  IconFolderOpen,
   IconGitFork,
   IconLock,
   IconLockOpen,
@@ -38,6 +37,7 @@ import { copyPath, revealPath } from '@/lib/actions';
 import { useAppStore } from '@/stores/app-store';
 import { BranchBadge, DirtyDot } from '@/components/Badges';
 import { useGitOperation } from '@/features/git/useGitOperation';
+import { FileManagerIcon } from '@/components/FileManagerIcon';
 import { worktreeNoticeText } from './notices';
 
 const messages = {
@@ -114,6 +114,7 @@ function WorktreeRow({
 }) {
   const { t } = useI18n();
   const status = useAppStore((state) => state.statuses[worktree.path]);
+  const platform = useAppStore((state) => state.runtime?.platform);
   return (
     <div className="dd-worktree-row">
       <Badge
@@ -177,7 +178,7 @@ function WorktreeRow({
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item
-            leftSection={<IconFolderOpen size={13} />}
+            leftSection={<FileManagerIcon platform={platform} size={13} />}
             disabled={worktree.prunable}
             onClick={() => void revealPath(worktree.path)}
           >
